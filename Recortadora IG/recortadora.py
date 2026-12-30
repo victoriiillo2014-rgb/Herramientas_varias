@@ -7,7 +7,7 @@ import sys
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 
 from PIL import Image, ImageOps, ImageTk
 
@@ -676,6 +676,9 @@ class Recortadora:
         )
 
     def save_image(self):
+        if self.ai_busy:
+            messagebox.showinfo("Mejora en curso", "Espera a que termine o cancela la mejora antes de guardar.")
+            return
         if self.image is None:
             messagebox.showinfo("Recortadora Convertible", "Abre primero una fotografía.")
             return
