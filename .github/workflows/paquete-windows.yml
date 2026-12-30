@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - recortadora-mejora-calidad
     paths:
       - "requirements.txt"
       - "Recortadora IG/**"
@@ -64,6 +65,7 @@ jobs:
           Copy-Item (Join-Path $exe.Directory.FullName '*') $target -Recurse -Force
           if (-not (Test-Path (Join-Path $target 'realesrgan-ncnn-vulkan.exe'))) { throw 'No se integró el motor Real-ESRGAN.' }
           if (-not (Get-ChildItem $target -Recurse -Filter '*.param' | Select-Object -First 1)) { throw 'No se encontraron los modelos Real-ESRGAN.' }
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/xinntao/Real-ESRGAN/master/LICENSE' -OutFile (Join-Path $target 'LICENSE-Real-ESRGAN.txt')
 
       - name: Verificar ejecutable y dependencias
         shell: pwsh
@@ -74,6 +76,8 @@ jobs:
           $internal = Join-Path $root 'Internal'
           if (-not (Test-Path $exe)) { throw 'No se ha generado el ejecutable de Recortadora Convertible.' }
           if (-not (Test-Path $internal)) { throw 'No se ha generado la carpeta Internal.' }
+          if (-not (Test-Path (Join-Path $internal 'realesrgan/realesrgan-ncnn-vulkan.exe'))) { throw 'No está incluido el motor de superresolución IA.' }
+          if (-not (Get-ChildItem (Join-Path $internal 'realesrgan') -Recurse -Filter '*.param' | Select-Object -First 1)) { throw 'No están incluidos los pesos del modelo IA.' }
           if (-not (Get-ChildItem $internal -Recurse -File | Where-Object { $_.Name -match 'PIL|pillow|heif|avif' } | Select-Object -First 1)) {
             throw 'No se encuentran las dependencias de imagen esperadas dentro de Internal.'
           }
