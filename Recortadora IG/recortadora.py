@@ -534,6 +534,7 @@ class Recortadora:
             minvalue=2, maxvalue=4, initialvalue=2
         )
         if scale not in (2, 4):
+            messagebox.showwarning("Factor no disponible", "Elige 2× o 4×.")
             return
         strength = simpledialog.askinteger(
             "Intensidad de la mejora",
@@ -556,7 +557,7 @@ class Recortadora:
         self.ai_job_token += 1
         token = self.ai_job_token
         self.ai_cancel_event = threading.Event()
-        source = self.image.copy()
+        source = self.image
         self.enhance_status.configure(text=f"Preparando mejora IA · {scale}× · CPU")
         self._show_ai_progress()
         self.ai_thread = threading.Thread(
@@ -598,9 +599,6 @@ class Recortadora:
         if self.ai_cancel_event is not None:
             self.ai_cancel_event.set()
             self.enhance_status.configure(text="Cancelando mejora IA… (se detendrá al terminar el bloque actual)")
-        if self.ai_progress_window is not None and self.ai_progress_window.winfo_exists():
-            for child in self.ai_progress_window.winfo_children():
-                pass
 
     def _run_ai_worker(self, token, source, model, scale, strength, cancel_event):
         result = None
