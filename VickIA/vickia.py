@@ -117,7 +117,7 @@ class VickIA:
         self.clear()
         self.center_window(self.root, 390, 565)
         p = self.frame()
-        self.heading(p, "Centro de herramientas")
+        self.heading(p)
         for label in ("Cambiador", "Catalogador", "Compositor"):
             self.make_button(p, label, lambda n=label: self.launch(n))
         self.make_button(p, "Herramientas varias", self.show_extras, accent=True)
