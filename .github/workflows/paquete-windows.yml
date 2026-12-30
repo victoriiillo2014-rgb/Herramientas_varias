@@ -49,6 +49,22 @@ jobs:
           --collect-all pillow_avif
           "Recortadora IG/recortadora.py"
 
+      - name: Integrar motor local de superresolución Real-ESRGAN
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'realesrgan-ncnn-vulkan.zip'
+          $extract = Join-Path $env:RUNNER_TEMP 'realesrgan-ncnn-vulkan'
+          Invoke-WebRequest -Uri 'https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip' -OutFile $archive
+          Expand-Archive -Path $archive -DestinationPath $extract -Force
+          $exe = Get-ChildItem $extract -Recurse -Filter 'realesrgan-ncnn-vulkan.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'No se encontró el ejecutable Real-ESRGAN.' }
+          $target = 'dist/Recortadora Convertible/Internal/realesrgan'
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          Copy-Item (Join-Path $exe.Directory.FullName '*') $target -Recurse -Force
+          if (-not (Test-Path (Join-Path $target 'realesrgan-ncnn-vulkan.exe'))) { throw 'No se integró el motor Real-ESRGAN.' }
+          if (-not (Get-ChildItem $target -Recurse -Filter '*.param' | Select-Object -First 1)) { throw 'No se encontraron los modelos Real-ESRGAN.' }
+
       - name: Verificar ejecutable y dependencias
         shell: pwsh
         run: |
