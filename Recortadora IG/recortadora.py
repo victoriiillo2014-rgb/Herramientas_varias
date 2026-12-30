@@ -118,13 +118,15 @@ class Recortadora:
         outer.pack(fill="both", expand=True)
         header = ttk.Frame(outer)
         header.pack(fill="x", pady=(0, 12))
-        ttk.Label(header, text="Recortadora Convertible", style="Title.TLabel").pack(side="left")
-        ttk.Label(header, text="Recorte y conversión local de imágenes", foreground="#9eb1ce").pack(side="left", padx=18, pady=(10, 0))
+        title_line = ttk.Frame(header)
+        title_line.pack(anchor="center")
+        ttk.Label(title_line, text="RECORTADORA CONVERTIBLE", style="Title.TLabel").pack(side="left")
+        ttk.Label(title_line, text="by VickIA", background="#101b31", foreground="#ff9a8f",
+                  font=("Segoe UI", 13, "bold")).pack(side="left", padx=(14, 0), pady=(10, 0))
 
-        folders = ttk.Frame(outer, style="Panel.TFrame", padding=12)
-        folders.pack(fill="x", pady=(0, 12))
-        self._folder_row(folders, "Carpeta de origen", self.source_dir, self.choose_source)
-        self._folder_row(folders, "Carpeta de resultados", self.output_dir, self.choose_output)
+        directories_bar = ttk.Frame(outer)
+        directories_bar.pack(fill="x", pady=(0, 12))
+        ttk.Button(directories_bar, text="Elegir directorios…", command=self.choose_directories).pack(anchor="center")
 
         body = ttk.Frame(outer)
         body.pack(fill="both", expand=True)
@@ -245,17 +247,52 @@ class Recortadora:
         ttk.Entry(row, textvariable=var).pack(side="left", fill="x", expand=True, padx=8)
         ttk.Button(row, text="Elegir…", command=command).pack(side="right")
 
-    def choose_source(self):
-        p = filedialog.askdirectory(title="Carpeta de origen", initialdir=self.source_dir.get() or str(Path.home()))
-        if p:
-            self.source_dir.set(p)
-            self._save_config()
+    def choose_directories(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Elegir directorios")
+        dialog.configure(bg="#172640")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        dialog.resizable(False, False)
 
-    def choose_output(self):
-        p = filedialog.askdirectory(title="Carpeta de resultados", initialdir=self.output_dir.get() or str(Path.home()))
-        if p:
-            self.output_dir.set(p)
+        source = tk.StringVar(value=self.source_dir.get())
+        output = tk.StringVar(value=self.output_dir.get())
+        panel = ttk.Frame(dialog, style="Panel.TFrame", padding=18)
+        panel.pack(fill="both", expand=True)
+
+        def add_row(label, variable, title):
+            row = ttk.Frame(panel, style="Panel.TFrame")
+            row.pack(fill="x", pady=6)
+            ttk.Label(row, text=label, style="Panel.TLabel", width=22).pack(side="left")
+            ttk.Entry(row, textvariable=variable, width=54).pack(side="left", padx=8)
+            def browse():
+                selected = filedialog.askdirectory(
+                    parent=dialog, title=title,
+                    initialdir=variable.get() or str(Path.home())
+                )
+                if selected:
+                    variable.set(selected)
+            ttk.Button(row, text="Examinar…", command=browse).pack(side="left")
+
+        ttk.Label(panel, text="Selecciona las carpetas que utilizará la aplicación.",
+                  style="Panel.TLabel").pack(anchor="w", pady=(0, 8))
+        add_row("Carpeta de origen", source, "Carpeta de origen")
+        add_row("Carpeta de resultados", output, "Carpeta de resultados")
+
+        actions = ttk.Frame(panel, style="Panel.TFrame")
+        actions.pack(fill="x", pady=(12, 0))
+        def accept():
+            self.source_dir.set(source.get().strip())
+            self.output_dir.set(output.get().strip())
             self._save_config()
+            dialog.destroy()
+        ttk.Button(actions, text="Cancelar", command=dialog.destroy).pack(side="right")
+        ttk.Button(actions, text="Guardar", style="Accent.TButton", command=accept).pack(side="right", padx=(0, 8))
+        dialog.update_idletasks()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - dialog.winfo_reqwidth()) // 2
+        y = self.root.winfo_rooty() + (self.root.winfo_height() - dialog.winfo_reqheight()) // 2
+        dialog.geometry(f"+{max(0, x)}+{max(0, y)}")
+
 
     def open_image(self):
         initial = self.source_dir.get() or str(Path.home())
