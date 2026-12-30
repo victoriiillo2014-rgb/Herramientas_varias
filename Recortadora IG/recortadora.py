@@ -126,7 +126,7 @@ class Recortadora:
 
         directories_bar = ttk.Frame(outer)
         directories_bar.pack(fill="x", pady=(0, 12))
-        ttk.Button(directories_bar, text="Elegir directorios…", command=self.choose_directories).pack(anchor="center")
+        ttk.Button(directories_bar, text="Elegir directorios…", command=self.choose_directories).pack(side="right")
 
         body = ttk.Frame(outer)
         body.pack(fill="both", expand=True)
