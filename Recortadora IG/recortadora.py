@@ -5,7 +5,9 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import tkinter as tk
+from tkinter import simpledialog
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -64,6 +66,12 @@ class Recortadora:
         self.filename = tk.StringVar()
         self.zoom = tk.DoubleVar(value=1.0)
         self.grid_enabled = tk.BooleanVar(value=True)
+        self.webp_lossless = tk.BooleanVar(value=False)
+        self.original_size = 0
+        self.enhanced_image: Image.Image | None = None
+        self.drag_mode = None
+        self.drag_origin = None
+        self.drag_selection = None
 
         self.image: Image.Image | None = None
         self.image_path: Path | None = None
@@ -165,7 +173,10 @@ class Recortadora:
         ratio.pack(fill="x")
         ratio.bind("<<ComboboxSelected>>", lambda _e: self._clear_selection())
         ttk.Checkbutton(side, text="Mostrar cuadrícula", variable=self.grid_enabled, command=self._draw_selection).pack(anchor="w", pady=(8, 2))
-        ttk.Label(side, text="Arrastra sobre la fotografía para marcar el recorte. Usa las barras para desplazarte cuando amplíes.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(4, 12))
+        ttk.Label(side, text="Dibuja el recorte; después puedes moverlo desde dentro o cambiar su tamaño desde las esquinas. La proporción se mantiene bloqueada.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(4, 8))
+        ttk.Button(side, text="Mejorar resolución con IA…", command=self.enhance_resolution).pack(fill="x", pady=(0, 8))
+        self.enhance_status = ttk.Label(side, text="Mejora IA opcional · 2× / 4×", style="Panel.TLabel", wraplength=275)
+        self.enhance_status.pack(anchor="w", pady=(0, 6))
         ttk.Separator(side).pack(fill="x", pady=8)
         ttk.Label(side, text="Salida", style="Panel.TLabel", font=("Segoe UI", 13, "bold")).pack(anchor="w", pady=(4, 0))
         ttk.Checkbutton(side, text="Editar el archivo original (sobrescribir)", variable=self.edit_original).pack(anchor="w", pady=(8, 8))
@@ -180,6 +191,8 @@ class Recortadora:
         self.quality_scale.pack(fill="x")
         self.quality_value = ttk.Label(self.quality_frame, text="92 / 100", style="Panel.TLabel")
         self.quality_value.pack(anchor="e")
+        self.webp_lossless_check = ttk.Checkbutton(self.quality_frame, text="WEBP sin pérdida (lossless)", variable=self.webp_lossless, command=self._estimate)
+        self.webp_lossless_check.pack(anchor="w", pady=(4, 0))
         self.png_frame = ttk.Frame(side, style="Panel.TFrame")
         ttk.Label(self.png_frame, text="Compresión PNG (sin pérdida)", style="Panel.TLabel").pack(anchor="w")
         ttk.Spinbox(self.png_frame, from_=0, to=9, textvariable=self.png_compress, width=6, command=self._estimate).pack(anchor="w", pady=4)
@@ -231,7 +244,10 @@ class Recortadora:
                 self.output_dir.set(str(self.image_path.parent / "Resultados"))
             self._save_config()
             fmt = (im.format or self.image_path.suffix.lstrip(".")).upper()
-            self.info.configure(text=f"{self.image_path.name}  ·  {im.width} × {im.height} px  ·  {fmt}  ·  {readable_size(self.image_path.stat().st_size)}")
+            self.original_size = self.image_path.stat().st_size
+            self.enhanced_image = None
+            self.enhance_status.configure(text="Mejora IA opcional · sin aplicar")
+            self.info.configure(text=f"{self.image_path.name}  ·  {im.width} × {im.height} px  ·  {fmt}  ·  {readable_size(self.original_size)}")
             self.zoom.set(1.0)
             self.selection = None
             self.root.after(100, self.fit_image)
@@ -370,7 +386,7 @@ class Recortadora:
     def _output_image(self):
         if self.image is None:
             raise ValueError("Primero abre una fotografía.")
-        out = self.image.copy()
+        out = (self.enhanced_image or self.image).copy()
         if self.selection:
             x0, y0, x1, y1 = self.selection
             box = (
@@ -398,7 +414,10 @@ class Recortadora:
         if fmt == "JPEG":
             out.save(buf, "JPEG", quality=int(self.quality.get()), optimize=True)
         elif fmt == "WEBP":
-            out.save(buf, "WEBP", quality=int(self.quality.get()), method=6)
+            if self.webp_lossless.get():
+                out.save(buf, "WEBP", lossless=True, method=6)
+            else:
+                out.save(buf, "WEBP", quality=int(self.quality.get()), method=6)
         elif fmt == "PNG":
             out.save(buf, "PNG", compress_level=max(0, min(9, int(self.png_compress.get()))))
         else:
@@ -411,6 +430,7 @@ class Recortadora:
         fmt = self.output_format.get()
         if fmt in ("JPEG", "WEBP"):
             self.quality_frame.pack(fill="x", pady=4)
+            self.webp_lossless_check.pack(anchor="w", pady=(4, 0)) if fmt == "WEBP" else self.webp_lossless_check.pack_forget()
         elif fmt == "PNG":
             self.png_frame.pack(fill="x", pady=4)
         else:
@@ -423,10 +443,52 @@ class Recortadora:
             return
         try:
             _, _, data = self._encode()
-            self.estimate.configure(text=f"Peso estimado: {readable_size(len(data))}")
+            delta = len(data) - self.original_size
+            pct = (delta / self.original_size * 100) if self.original_size else 0
+            relation = "ahorro" if delta < 0 else "aumento" if delta > 0 else "sin cambio"
+            self.estimate.configure(text=f"Original: {readable_size(self.original_size)}\nResultado: {readable_size(len(data))}\n{relation.capitalize()}: {readable_size(abs(delta))} ({abs(pct):.1f}%)")
             self.quality_value.configure(text=f"{int(self.quality.get())} / 100")
         except Exception:
             self.estimate.configure(text="Peso estimado: —")
+
+
+    def enhance_resolution(self):
+        if self.image is None:
+            messagebox.showinfo("Mejora de resolución", "Abre primero una fotografía.")
+            return
+        exe = APP_DIR / "Internal" / "realesrgan" / "realesrgan-ncnn-vulkan.exe"
+        if not exe.exists():
+            messagebox.showerror("Motor de IA no disponible", "No se encuentra el motor Real-ESRGAN incluido en el paquete. No se aplicará una ampliación artificial.")
+            return
+        scale = simpledialog.askinteger("Superresolución IA", "Factor de ampliación (2× o 4×):", minvalue=2, maxvalue=4, initialvalue=2)
+        if scale not in (2, 4):
+            return
+        try:
+            self.root.configure(cursor="watch")
+            self.root.update_idletasks()
+            with tempfile.TemporaryDirectory(prefix="recortadora_ai_") as temp:
+                tempdir = Path(temp)
+                source = tempdir / "entrada.png"
+                output_dir = tempdir / "salida"
+                output_dir.mkdir()
+                self.image.convert("RGB").save(source, "PNG")
+                cmd = [str(exe), "-i", str(source), "-o", str(output_dir), "-n", "realesrgan-x4plus", "-s", str(scale), "-f", "png"]
+                completed = subprocess.run(cmd, capture_output=True, text=True, timeout=900, cwd=str(exe.parent))
+                output = output_dir / "entrada.png"
+                if completed.returncode != 0 or not output.exists():
+                    detail = (completed.stderr or completed.stdout or "El motor no devolvió una imagen.").strip()
+                    raise RuntimeError(detail[-1800:])
+                with Image.open(output) as result:
+                    result.load()
+                    self.enhanced_image = result.copy()
+            self.enhance_status.configure(text=f"IA aplicada · {self.enhanced_image.width} × {self.enhanced_image.height} px ({scale}×)")
+            self._estimate()
+            messagebox.showinfo("Mejora completada", f"Superresolución Real-ESRGAN aplicada.\n\nNueva resolución: {self.enhanced_image.width} × {self.enhanced_image.height} px.\nEl original sigue intacto.")
+        except Exception as exc:
+            self.enhanced_image = None
+            messagebox.showerror("No se pudo mejorar", f"No se pudo completar la superresolución IA:\n{exc}")
+        finally:
+            self.root.configure(cursor="")
 
     def save_image(self):
         if self.image is None:
