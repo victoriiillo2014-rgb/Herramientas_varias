@@ -66,7 +66,7 @@ jobs:
           $expected = 'ec90f9f71386729be0d7ffb324ac4c61a55f3539c8e7ff42ab57984952005ce9'
           $actual = (Get-FileHash -Algorithm SHA256 $model).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "SHA-256 del modelo ONNX no coincide: $actual" }
-          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/ossia-music/realesrgan-onnx/b87499d/LICENSE-Real-ESRGAN-BSD-3-Clause.txt' -OutFile (Join-Path $target 'LICENSE-Real-ESRGAN-BSD-3-Clause.txt')
+          Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/xinntao/Real-ESRGAN/master/LICENSE' -OutFile (Join-Path $target 'LICENSE-Real-ESRGAN-BSD-3-Clause.txt')
 
       - name: Verificar ejecutable y dependencias
         shell: pwsh
