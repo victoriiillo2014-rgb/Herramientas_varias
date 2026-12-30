@@ -656,8 +656,8 @@ class Recortadora:
                 cancel_event=cancel_event,
                 progress_callback=report_progress,
                 threads=2,
-                tile_size=128,
-                overlap=16,
+                tile_size=256,
+                overlap=24,
                 strength=strength,
             )
         except Exception as exc:
