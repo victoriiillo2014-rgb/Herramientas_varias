@@ -11,6 +11,18 @@ from tkinter import filedialog, messagebox, ttk
 
 from PIL import Image, ImageOps, ImageTk
 
+# Plugins opcionales incluidos en el paquete portable para formatos modernos.
+try:
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:
+    pass
+
+try:
+    import pillow_avif  # noqa: F401
+except ImportError:
+    pass
+
 APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 CONFIG = APP_DIR / "recortadora_config.json"
 RATIOS = {
@@ -198,7 +210,7 @@ class Recortadora:
 
     def open_image(self):
         initial = self.source_dir.get() or str(Path.home())
-        p = filedialog.askopenfilename(title="Abrir fotografía", initialdir=initial, filetypes=[("Imágenes", "*.jpg *.jpeg *.png *.webp *.bmp *.gif *.tif *.tiff"), ("Todos los archivos", "*.*")])
+        p = filedialog.askopenfilename(title="Abrir fotografía", initialdir=initial, filetypes=[("Imágenes", "*.jpg *.jpeg *.png *.webp *.bmp *.gif *.tif *.tiff *.heic *.heif *.avif"), ("Todos los archivos", "*.*")])
         if not p:
             return
         try:
