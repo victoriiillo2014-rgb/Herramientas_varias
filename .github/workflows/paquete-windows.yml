@@ -1,0 +1,43 @@
+name: Construir Herramientas varias
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "launcher.py"
+      - "Traslador/**"
+      - "Recortadora IG/**"
+      - ".github/workflows/paquete-windows.yml"
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: python -m pip install --upgrade pip pillow pyinstaller
+      - name: Preparar icono de Traslador
+        shell: pwsh
+        run: |
+          python -c "import base64,io; from PIL import Image; raw=base64.b64decode(open('Traslador/traslador_icon.jpg.b64',encoding='ascii').read()); im=Image.open(io.BytesIO(raw)).convert('RGBA'); im.save('Traslador/Traslador.ico',format='ICO',sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+      - name: Compilar Traslador
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name Traslador --icon=Traslador/Traslador.ico Traslador/traslador.py
+      - name: Compilar Recortadora
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name Recortadora "Recortadora IG/recortadora.py"
+      - name: Compilar lanzador
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name "Herramientas varias" launcher.py
+      - name: Preparar paquete portable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "paquete/Traslador","paquete/Recortadora IG" | Out-Null
+          Copy-Item "dist/Traslador.exe" "paquete/Traslador/Traslador.exe"
+          Copy-Item "dist/Recortadora.exe" "paquete/Recortadora IG/Recortadora.exe"
+          Copy-Item "dist/Herramientas varias.exe" "paquete/Herramientas varias.exe"
+          Compress-Archive -Path "paquete/*" -DestinationPath "Herramientas-varias-Windows.zip" -Force
+      - name: Publicar ZIP portable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Herramientas-varias-Windows
+          path: Herramientas-varias-Windows.zip
+          if-no-files-found: error
