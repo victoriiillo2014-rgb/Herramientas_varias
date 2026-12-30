@@ -174,7 +174,8 @@ class Recortadora:
         ratio.bind("<<ComboboxSelected>>", lambda _e: self._clear_selection())
         ttk.Checkbutton(side, text="Mostrar cuadrícula", variable=self.grid_enabled, command=self._draw_selection).pack(anchor="w", pady=(8, 2))
         ttk.Label(side, text="Dibuja el recorte; después puedes moverlo desde dentro o cambiar su tamaño desde las esquinas. La proporción se mantiene bloqueada.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(4, 8))
-        ttk.Button(side, text="Mejorar resolución con IA…", command=self.enhance_resolution).pack(fill="x", pady=(0, 8))
+        ttk.Button(side, text="Mejorar resolución con IA…", command=self.enhance_resolution).pack(fill="x", pady=(0, 4))
+        ttk.Button(side, text="Retirar mejora y volver al original", command=self.reset_enhancement).pack(fill="x", pady=(0, 8))
         self.enhance_status = ttk.Label(side, text="Mejora IA opcional · 2× / 4×", style="Panel.TLabel", wraplength=275)
         self.enhance_status.pack(anchor="w", pady=(0, 6))
         ttk.Separator(side).pack(fill="x", pady=8)
@@ -496,6 +497,11 @@ class Recortadora:
             self.estimate.configure(text="Peso estimado: —")
 
 
+    def reset_enhancement(self):
+        self.enhanced_image = None
+        self.enhance_status.configure(text="Mejora IA retirada · se usará la fotografía original")
+        self._estimate()
+
     def enhance_resolution(self):
         if self.image is None:
             messagebox.showinfo("Mejora de resolución", "Abre primero una fotografía.")
@@ -506,6 +512,9 @@ class Recortadora:
             return
         scale = simpledialog.askinteger("Superresolución IA", "Factor de ampliación (2× o 4×):", minvalue=2, maxvalue=4, initialvalue=2)
         if scale not in (2, 4):
+            return
+        strength = simpledialog.askinteger("Intensidad de la mejora", "Intensidad de la restauración IA (0–100):\\n0 = ampliación suave sin restauración IA; 100 = restauración completa.", minvalue=0, maxvalue=100, initialvalue=75)
+        if strength is None:
             return
         try:
             self.root.configure(cursor="watch")
@@ -524,7 +533,12 @@ class Recortadora:
                     raise RuntimeError(detail[-1800:])
                 with Image.open(output) as result:
                     result.load()
-                    self.enhanced_image = result.copy()
+                    ai_result = result.convert("RGB")
+                if strength < 100:
+                    baseline = self.image.convert("RGB").resize(ai_result.size, Image.Resampling.LANCZOS)
+                    self.enhanced_image = Image.blend(baseline, ai_result, strength / 100.0)
+                else:
+                    self.enhanced_image = ai_result
             self.enhance_status.configure(text=f"IA aplicada · {self.enhanced_image.width} × {self.enhanced_image.height} px ({scale}×)")
             self._estimate()
             messagebox.showinfo("Mejora completada", f"Superresolución Real-ESRGAN aplicada.\n\nNueva resolución: {self.enhanced_image.width} × {self.enhanced_image.height} px.\nEl original sigue intacto.")
