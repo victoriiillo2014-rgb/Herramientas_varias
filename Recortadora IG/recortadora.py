@@ -59,6 +59,7 @@ class Recortadora:
         self.output_dir = tk.StringVar()
         self.ratio_name = tk.StringVar(value="Original")
         self.output_format = tk.StringVar(value="JPEG")
+        self.ai_mode = tk.StringVar(value="AUTO GPU")
         self.quality = tk.IntVar(value=92)
         self.png_compress = tk.IntVar(value=6)
         self.tiff_compress = tk.StringVar(value="tiff_deflate")
@@ -76,6 +77,8 @@ class Recortadora:
         self.ai_cancel_event = None
         self.ai_progress_window = None
         self.ai_progressbar = None
+        self.ai_backend_label = None
+        self.ai_backend_name = "detectando hardware"
         self.ai_job_token = 0
 
         self.image: Image.Image | None = None
@@ -217,6 +220,9 @@ class Recortadora:
         ratio.bind("<<ComboboxSelected>>", lambda _e: self._clear_selection())
         ttk.Checkbutton(side, text="Mostrar cuadrícula", variable=self.grid_enabled, command=self._draw_selection).pack(anchor="w", pady=(8, 2))
         ttk.Label(side, text="Dibuja el recorte; después puedes moverlo desde dentro o cambiar su tamaño desde las esquinas. La proporción se mantiene bloqueada.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(4, 8))
+        ttk.Label(side, text="Motor de mejora IA", style="Panel.TLabel").pack(anchor="w", pady=(4, 3))
+        ai_mode = ttk.Combobox(side, textvariable=self.ai_mode, values=["AUTO GPU", "CPU"], state="readonly")
+        ai_mode.pack(fill="x", pady=(0, 8))
         ttk.Button(side, text="Mejorar resolución con IA…", command=self.enhance_resolution).pack(fill="x", pady=(0, 4))
         ttk.Button(side, text="Retirar mejora y volver al original", command=self.reset_enhancement).pack(fill="x", pady=(0, 8))
         self.enhance_status = ttk.Label(side, text="Mejora IA opcional · 2× / 4×", style="Panel.TLabel", wraplength=275)
@@ -596,7 +602,8 @@ class Recortadora:
         token = self.ai_job_token
         self.ai_cancel_event = threading.Event()
         source = self.image
-        self.enhance_status.configure(text=f"Preparando mejora IA · {scale}× · CPU")
+        self.ai_backend_name = "detectando hardware"
+        self.enhance_status.configure(text=f"Preparando mejora IA · {scale}× · {self.ai_mode.get()}")
         self._show_ai_progress()
         self.ai_thread = threading.Thread(
             target=self._run_ai_worker,
@@ -614,11 +621,12 @@ class Recortadora:
         window.protocol("WM_DELETE_WINDOW", self.cancel_enhancement)
         frame = ttk.Frame(window, padding=18)
         frame.pack(fill="both", expand=True)
-        ttk.Label(
+        self.ai_backend_label = ttk.Label(
             frame,
-            text="Real-ESRGAN está trabajando con el procesador.",
+            text="Detectando GPU compatible; si no está disponible, se usará CPU.",
             wraplength=360
-        ).pack(anchor="w", pady=(0, 10))
+        )
+        self.ai_backend_label.pack(anchor="w", pady=(0, 10))
         self.ai_progressbar = ttk.Progressbar(frame, mode="determinate", length=360, maximum=100)
         self.ai_progressbar.pack(fill="x", pady=(0, 10))
         ttk.Label(
@@ -659,17 +667,27 @@ class Recortadora:
                 tile_size=256,
                 overlap=24,
                 strength=strength,
+                execution_mode="auto" if self.ai_mode.get() == "AUTO GPU" else "cpu",
+                backend_callback=lambda name: self.root.after(0, self._set_ai_backend, token, name),
             )
         except Exception as exc:
             error = exc
         self.root.after(0, self._finish_ai, token, result, error, scale)
+
+    def _set_ai_backend(self, token, backend):
+        if token != self.ai_job_token or not self.ai_busy:
+            return
+        self.ai_backend_name = backend
+        self.enhance_status.configure(text=f"Mejora IA · {backend}")
+        if self.ai_backend_label is not None and self.ai_backend_label.winfo_exists():
+            self.ai_backend_label.configure(text=f"Motor activo: {backend}")
 
     def _update_ai_progress(self, token, done, total):
         if token != self.ai_job_token or not self.ai_busy:
             return
         if self.ai_progressbar is not None and self.ai_progressbar.winfo_exists():
             self.ai_progressbar.configure(maximum=max(1, total), value=done)
-        self.enhance_status.configure(text=f"Mejorando con IA · bloque {done}/{total} · CPU limitado a 2 hilos")
+        self.enhance_status.configure(text=f"Mejorando con IA · bloque {done}/{total} · {self.ai_backend_name}")
 
     def _finish_ai(self, token, result, error, scale):
         if token != self.ai_job_token:
@@ -683,6 +701,7 @@ class Recortadora:
                 pass
         self.ai_progress_window = None
         self.ai_progressbar = None
+        self.ai_backend_label = None
 
         if isinstance(error, InterruptedError):
             self.enhance_status.configure(text="Mejora IA cancelada · se conserva la imagen original")
