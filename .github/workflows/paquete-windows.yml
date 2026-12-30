@@ -1,14 +1,11 @@
-name: Construir Herramientas varias
+name: Construir Recortadora Convertible
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - "launcher.py"
       - "requirements.txt"
-      - "Traslador/**"
       - "Recortadora IG/**"
-      - "Reparación Repositorio de Fotos/**"
       - ".github/workflows/paquete-windows.yml"
 permissions:
   contents: read
@@ -21,40 +18,24 @@ jobs:
         with:
           python-version: "3.12"
           architecture: "x64"
-      - name: Instalar bibliotecas de imagen y empaquetado
+      - name: Instalar dependencias
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
-      - name: Preparar icono original de Traslador
+      - name: Comprobar sintaxis
+        run: python -m py_compile "Recortadora IG/recortadora.py"
+      - name: Compilar Recortadora Convertible
+        run: pyinstaller --noconfirm --clean --onedir --contents-directory Internal --windowed --name "Recortadora Convertible" --collect-all pillow_heif --collect-all pillow_avif "Recortadora IG/recortadora.py"
+      - name: Crear ZIP portable exclusivo de Recortadora Convertible
         shell: pwsh
         run: |
-          python -c "import base64,io; from PIL import Image; raw=base64.b64decode(open('Traslador/traslador_icon.jpg.b64',encoding='ascii').read()); im=Image.open(io.BytesIO(raw)).convert('RGBA'); im.save('Traslador/Traslador.ico',format='ICO',sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
-      - name: Compilar Traslador con Internal
-        run: pyinstaller --noconfirm --clean --onedir --contents-directory Internal --windowed --name Traslador --icon=Traslador/Traslador.ico Traslador/traslador.py
-      - name: Compilar Recortadora con bibliotecas incluidas en Internal
-        run: pyinstaller --noconfirm --clean --onedir --contents-directory Internal --windowed --name Recortadora --collect-all pillow_heif --collect-all pillow_avif "Recortadora IG/recortadora.py"
-      - name: Compilar lanzador con Internal
-        run: pyinstaller --noconfirm --clean --onedir --contents-directory Internal --windowed --name "Herramientas varias" launcher.py
-      - name: Preparar estructura portable
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path "paquete/Traslador","paquete/Recortadora IG","paquete/Reparación Repositorio de Fotos" | Out-Null
-          Copy-Item "dist/Traslador/Traslador.exe" "paquete/Traslador/Traslador.exe"
-          Copy-Item "dist/Traslador/Internal" "paquete/Traslador/Internal" -Recurse
-          Copy-Item "dist/Recortadora/Recortadora.exe" "paquete/Recortadora IG/Recortadora.exe"
-          Copy-Item "dist/Recortadora/Internal" "paquete/Recortadora IG/Internal" -Recurse
-          Copy-Item "dist/Herramientas varias/Herramientas varias.exe" "paquete/Herramientas varias.exe"
-          Copy-Item "dist/Herramientas varias/Internal" "paquete/Internal" -Recurse
-          if (Test-Path "Reparación Repositorio de Fotos/Reparación Repositorio de Fotos.exe") {
-            Copy-Item "Reparación Repositorio de Fotos/Reparación Repositorio de Fotos.exe" "paquete/Reparación Repositorio de Fotos/"
-          }
-          if (Test-Path "Reparación Repositorio de Fotos/Internal") {
-            Copy-Item "Reparación Repositorio de Fotos/Internal" "paquete/Reparación Repositorio de Fotos/Internal" -Recurse
-          }
-          Compress-Archive -Path "paquete/*" -DestinationPath "Herramientas-varias-Windows.zip" -Force
+          New-Item -ItemType Directory -Force -Path "paquete/Recortadora Convertible" | Out-Null
+          Copy-Item "dist/Recortadora Convertible/Recortadora Convertible.exe" "paquete/Recortadora Convertible/Recortadora Convertible.exe"
+          Copy-Item "dist/Recortadora Convertible/Internal" "paquete/Recortadora Convertible/Internal" -Recurse
+          Compress-Archive -Path "paquete/Recortadora Convertible" -DestinationPath "Recortadora-Convertible-Windows.zip" -Force
       - name: Publicar ZIP portable
         uses: actions/upload-artifact@v4
         with:
-          name: Herramientas-varias-Windows
-          path: Herramientas-varias-Windows.zip
+          name: Recortadora-Convertible-Windows
+          path: Recortadora-Convertible-Windows.zip
           if-no-files-found: error
