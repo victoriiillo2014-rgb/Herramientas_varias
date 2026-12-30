@@ -68,6 +68,29 @@ jobs:
           if ($actual -ne $expected) { throw "SHA-256 del modelo ONNX no coincide: $actual" }
           Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/xinntao/Real-ESRGAN/master/LICENSE' -OutFile (Join-Path $target 'LICENSE-Real-ESRGAN-BSD-3-Clause.txt')
 
+      - name: Probar inferencia Real-ESRGAN ONNX en CPU
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH = 'Recortadora IG'
+          @'
+          import threading
+          from pathlib import Path
+          from PIL import Image
+          from ai_upscale import upscale_image
+
+          model = Path('dist/Recortadora Convertible/Internal/realesrgan/realesrgan_x4_fp32.onnx')
+          source = Image.new('RGB', (32, 32), (128, 128, 128))
+          for factor in (2, 4):
+              result = upscale_image(
+                  source, model, factor, threading.Event(),
+                  lambda _done, _total: None,
+                  threads=1, tile_size=32, overlap=8, strength=100,
+              )
+              expected = (32 * factor, 32 * factor)
+              assert result.size == expected, (factor, result.size, expected)
+              print(f'CPU ONNX {factor}x OK: {result.width}x{result.height}')
+          '@ | python -
+
       - name: Verificar ejecutable y dependencias
         shell: pwsh
         run: |
