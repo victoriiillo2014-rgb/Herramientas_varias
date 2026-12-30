@@ -45,6 +45,14 @@ class Recortadora:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title("Recortadora Convertible")
+        # Icono visible también en la ventana Tkinter, además del icono del ejecutable.
+        icon_path = Path(getattr(sys, "_MEIPASS", APP_DIR)) / "recortadora.ico"
+        if not icon_path.is_file():
+            icon_path = APP_DIR / "recortadora.ico"
+        try:
+            self.root.iconbitmap(str(icon_path))
+        except tk.TclError:
+            pass
         self.root.configure(bg="#101b31")
         self.root.minsize(1000, 680)
         try:
@@ -121,8 +129,7 @@ class Recortadora:
         title_line = ttk.Frame(header)
         title_line.pack(anchor="center")
         ttk.Label(title_line, text="RECORTADORA CONVERTIBLE", style="Title.TLabel").pack(side="left")
-        ttk.Label(title_line, text="by VickIA", background="#101b31", foreground="#ff9a8f",
-                  font=("Segoe UI", 13, "bold")).pack(side="left", padx=(14, 0), pady=(10, 0))
+        ttk.Label(title_line, text=" by VickIA", style="Title.TLabel").pack(side="left")
 
         directories_bar = ttk.Frame(outer)
         directories_bar.pack(fill="x", pady=(0, 12))
