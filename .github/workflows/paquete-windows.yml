@@ -1,41 +1,85 @@
 name: Construir Recortadora Convertible
+
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - "requirements.txt"
       - "Recortadora IG/**"
       - ".github/workflows/paquete-windows.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: recortadora-convertible-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
+
 jobs:
   build:
+    name: Compilar y empaquetar Recortadora
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           architecture: "x64"
+
       - name: Instalar dependencias
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+
       - name: Comprobar sintaxis
         run: python -m py_compile "Recortadora IG/recortadora.py"
+
       - name: Compilar Recortadora Convertible
-        run: pyinstaller --noconfirm --clean --onedir --contents-directory Internal --windowed --name "Recortadora Convertible" --collect-all pillow_heif --collect-all pillow_avif "Recortadora IG/recortadora.py"
+        run: >-
+          python -m PyInstaller --noconfirm --clean --onedir
+          --contents-directory Internal --windowed
+          --name "Recortadora Convertible"
+          --collect-all pillow_heif
+          --collect-all pillow_avif
+          "Recortadora IG/recortadora.py"
+
+      - name: Verificar ejecutable y dependencias
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'dist/Recortadora Convertible'
+          $exe = Join-Path $root 'Recortadora Convertible.exe'
+          $internal = Join-Path $root 'Internal'
+          if (-not (Test-Path $exe)) { throw 'No se ha generado el ejecutable de Recortadora Convertible.' }
+          if (-not (Test-Path $internal)) { throw 'No se ha generado la carpeta Internal.' }
+          if (-not (Get-ChildItem $internal -Recurse -File | Where-Object { $_.Name -match 'PIL|pillow|heif|avif' } | Select-Object -First 1)) {
+            throw 'No se encuentran las dependencias de imagen esperadas dentro de Internal.'
+          }
+          Write-Host "Ejecutable: $((Get-Item $exe).Length) bytes"
+          Write-Host "Archivos internos: $((Get-ChildItem $internal -Recurse -File).Count)"
+
       - name: Crear ZIP portable exclusivo de Recortadora Convertible
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path "paquete/Recortadora Convertible" | Out-Null
-          Copy-Item "dist/Recortadora Convertible/Recortadora Convertible.exe" "paquete/Recortadora Convertible/Recortadora Convertible.exe"
-          Copy-Item "dist/Recortadora Convertible/Internal" "paquete/Recortadora Convertible/Internal" -Recurse
-          Compress-Archive -Path "paquete/Recortadora Convertible" -DestinationPath "Recortadora-Convertible-Windows.zip" -Force
+          $ErrorActionPreference = 'Stop'
+          $folder = 'paquete/Recortadora Convertible'
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          Copy-Item 'dist/Recortadora Convertible/Recortadora Convertible.exe' "$folder/Recortadora Convertible.exe"
+          Copy-Item 'dist/Recortadora Convertible/Internal' "$folder/Internal" -Recurse
+          Compress-Archive -Path $folder -DestinationPath 'Recortadora-Convertible-Windows.zip' -Force
+          if (-not (Test-Path 'Recortadora-Convertible-Windows.zip')) { throw 'No se ha creado el ZIP.' }
+          Write-Host "ZIP: $((Get-Item 'Recortadora-Convertible-Windows.zip').Length) bytes"
+
       - name: Publicar ZIP portable
         uses: actions/upload-artifact@v4
         with:
           name: Recortadora-Convertible-Windows
           path: Recortadora-Convertible-Windows.zip
           if-no-files-found: error
+          retention-days: 14
