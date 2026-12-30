@@ -23,12 +23,12 @@ jobs:
       - name: Generar icono
         working-directory: VickIA
         run: python generar_icono.py
-      - name: Construir VickIA.exe
+      - name: Construir Launcher VickIA.exe
         working-directory: VickIA
-        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name VickIA --icon icono.ico --add-data "icono.ico;." vickia.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name "Launcher VickIA" --icon icono.ico --add-data "icono.ico;." vickia.py
       - name: Publicar ejecutable
         uses: actions/upload-artifact@v4
         with:
           name: VickIA-Windows
-          path: VickIA/dist/VickIA.exe
+          path: VickIA/dist/Launcher VickIA.exe
           if-no-files-found: error
