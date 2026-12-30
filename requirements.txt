@@ -1,0 +1,8 @@
+# Núcleo de tratamiento y codificación de imágenes
+Pillow>=11.0
+# Lectura de HEIC/HEIF (iPhone y cámaras compatibles)
+pillow-heif>=0.21
+# Lectura y escritura de AVIF
+pillow-avif-plugin>=1.4
+# Empaquetado portable
+pyinstaller>=6.11
