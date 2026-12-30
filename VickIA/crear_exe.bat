@@ -8,13 +8,13 @@ if errorlevel 1 (
   exit /b 1
 )
 py -m pip install --upgrade pyinstaller
-py -m PyInstaller --noconfirm --clean --onefile --windowed --name VickIA --icon icono.ico --add-data "icono.ico;." vickia.py
+py -m PyInstaller --noconfirm --clean --onefile --windowed --name "Launcher VickIA" --icon icono.ico --add-data "icono.ico;." vickia.py
 if errorlevel 1 (
   echo.
-  echo No se pudo crear VickIA.exe.
+  echo No se pudo crear Launcher VickIA.exe.
   pause
   exit /b 1
 )
 echo.
-echo Aplicacion creada en dist\VickIA.exe
+echo Aplicacion creada en dist\Launcher VickIA.exe
 pause
