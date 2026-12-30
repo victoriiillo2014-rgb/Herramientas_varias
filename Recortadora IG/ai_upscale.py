@@ -1,4 +1,4 @@
-"""Tiled Real-ESRGAN inference with automatic DirectML GPU and CPU fallback."""
+"""Tiled Real-ESRGAN inference with optional system GPU and CPU fallback."""
 from __future__ import annotations
 
 import json
@@ -160,7 +160,7 @@ def upscale_image(
     execution_mode: str = "auto",
     backend_callback=None,
 ) -> Image.Image:
-    """Use DirectML when available in AUTO mode; always retain a CPU fallback."""
+    """In AUTO, use a preinstalled system GPU runtime when available; otherwise use bundled CPU."""
     import numpy as np
 
     if scale not in (2, 4):
@@ -207,8 +207,7 @@ def upscale_image(
     gpu_errors = []
     if execution_mode == "auto":
         available = set(ort.get_available_providers())
-        # Prefer CUDA on NVIDIA when its provider and runtime are genuinely usable.
-        # DirectML is the broader Windows GPU option for compatible Intel/AMD/NVIDIA.
+        # The portable package intentionally ships CPU ONNX Runtime only.
         candidates = []
         if "CUDAExecutionProvider" in available:
             candidates.append(("CUDAExecutionProvider", "GPU · CUDA"))
