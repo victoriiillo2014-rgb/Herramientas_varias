@@ -331,29 +331,62 @@ class Recortadora:
         if self.image is None:
             return
         x, y = self._canvas_xy(event)
+        bounds_w, bounds_h = self.image.width * self.display_scale, self.image.height * self.display_scale
+        if self.selection:
+            x0, y0, x1, y1 = self.selection
+            corners = {"nw": (x0, y0), "ne": (x1, y0), "sw": (x0, y1), "se": (x1, y1)}
+            hit = next((name for name, (cx, cy) in corners.items() if abs(x-cx) <= 13 and abs(y-cy) <= 13), None)
+            if hit:
+                self.drag_mode, self.drag_corner = "resize", hit
+                self.drag_selection, self.drag_start = self.selection, (x, y)
+                return
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                self.drag_mode, self.drag_start, self.drag_selection = "move", (x, y), self.selection
+                return
+        self.drag_mode = "draw"
         self.drag_start = (x, y)
         self.selection = (x, y, x, y)
         self._draw_selection()
 
     def _drag_move(self, event):
-        if not self.drag_start:
+        if not self.drag_start or self.image is None:
             return
         x, y = self._canvas_xy(event)
-        x0, y0 = self.drag_start
-        ratio = RATIOS[self.ratio_name.get()]
-        dx, dy = x - x0, y - y0
-        if ratio:
-            if abs(dx) / max(abs(dy), 0.001) > ratio:
-                dy = abs(dx) / ratio * (1 if dy >= 0 else -1)
-            else:
-                dx = abs(dy) * ratio * (1 if dx >= 0 else -1)
-        x1 = max(0, min(self.image.width * self.display_scale, x0 + dx))
-        y1 = max(0, min(self.image.height * self.display_scale, y0 + dy))
-        self.selection = (max(0, min(x0, x1)), max(0, min(y0, y1)), max(0, min(self.image.width*self.display_scale, max(x0,x1))), max(0, min(self.image.height*self.display_scale, max(y0,y1))))
+        bw, bh = self.image.width * self.display_scale, self.image.height * self.display_scale
+        if self.drag_mode == "move":
+            x0, y0, x1, y1 = self.drag_selection
+            dx = max(-x0, min(bw-x1, x-self.drag_start[0]))
+            dy = max(-y0, min(bh-y1, y-self.drag_start[1]))
+            self.selection = (x0+dx, y0+dy, x1+dx, y1+dy)
+        elif self.drag_mode == "resize":
+            x0, y0, x1, y1 = self.drag_selection
+            corner = self.drag_corner
+            ax, ay = (x1 if "w" in corner else x0), (y1 if "n" in corner else y0)
+            sx, sy = (-1 if "w" in corner else 1), (-1 if "n" in corner else 1)
+            dx, dy = max(2, (x-ax)*sx), max(2, (y-ay)*sy)
+            ratio = RATIOS[self.ratio_name.get()]
+            if ratio:
+                if dx / dy > ratio: dy = dx / ratio
+                else: dx = dy * ratio
+            max_w, max_h = (ax if sx < 0 else bw-ax), (ay if sy < 0 else bh-ay)
+            factor = min(1.0, max_w/dx if dx else 1.0, max_h/dy if dy else 1.0)
+            dx, dy = dx*factor, dy*factor
+            px, py = ax+sx*dx, ay+sy*dy
+            self.selection = (min(ax,px), min(ay,py), max(ax,px), max(ay,py))
+        else:
+            x0, y0 = self.drag_start
+            dx, dy = x-x0, y-y0
+            ratio = RATIOS[self.ratio_name.get()]
+            if ratio:
+                if abs(dx) / max(abs(dy), 0.001) > ratio: dy = abs(dx) / ratio * (1 if dy >= 0 else -1)
+                else: dx = abs(dy) * ratio * (1 if dx >= 0 else -1)
+            px, py = max(0,min(bw,x0+dx)), max(0,min(bh,y0+dy))
+            self.selection = (min(x0,px), min(y0,py), max(x0,px), max(y0,py))
         self._draw_selection()
-
     def _drag_end(self, _event):
         self.drag_start = None
+        self.drag_mode = None
+        self.drag_selection = None
         self._estimate()
 
     def _draw_selection(self):
@@ -371,6 +404,8 @@ class Recortadora:
                 self.canvas.create_line(gx, y0, gx, y1, fill="#eaf2ff", width=1, dash=(3, 4), tags="crop_grid")
                 self.canvas.create_line(x0, gy, x1, gy, fill="#eaf2ff", width=1, dash=(3, 4), tags="crop_grid")
         self.canvas_rect = self.canvas.create_rectangle(x0, y0, x1, y1, outline="#ff786b", width=3, dash=(7, 4))
+        for hx, hy in ((x0,y0),(x1,y0),(x0,y1),(x1,y1)):
+            self.canvas.create_rectangle(hx-5,hy-5,hx+5,hy+5,fill="#ffffff",outline="#ff786b",width=2,tags="crop_grid")
 
     def _pan_start(self, event):
         self.canvas.scan_mark(event.x, event.y)
@@ -386,14 +421,17 @@ class Recortadora:
     def _output_image(self):
         if self.image is None:
             raise ValueError("Primero abre una fotografía.")
-        out = (self.enhanced_image or self.image).copy()
+        base = self.enhanced_image or self.image
+        out = base.copy()
         if self.selection:
             x0, y0, x1, y1 = self.selection
+            scale_x = base.width / self.image.width
+            scale_y = base.height / self.image.height
             box = (
-                max(0, min(self.image.width, round(x0 / self.display_scale))),
-                max(0, min(self.image.height, round(y0 / self.display_scale))),
-                max(0, min(self.image.width, round(x1 / self.display_scale))),
-                max(0, min(self.image.height, round(y1 / self.display_scale))),
+                max(0, min(base.width, round(x0 / self.display_scale * scale_x))),
+                max(0, min(base.height, round(y0 / self.display_scale * scale_y))),
+                max(0, min(base.width, round(x1 / self.display_scale * scale_x))),
+                max(0, min(base.height, round(y1 / self.display_scale * scale_y))),
             )
             if box[2] <= box[0] or box[3] <= box[1]:
                 raise ValueError("El área de recorte es demasiado pequeña.")
