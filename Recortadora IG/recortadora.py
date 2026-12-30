@@ -3,7 +3,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import subprocess
 import sys
 import tkinter as tk
 from pathlib import Path
@@ -64,6 +63,11 @@ class Recortadora:
         self.filename = tk.StringVar()
         self.zoom = tk.DoubleVar(value=1.0)
         self.grid_enabled = tk.BooleanVar(value=True)
+        self.webp_lossless = tk.BooleanVar(value=False)
+        self.original_size = 0
+        self.drag_mode = None
+        self.drag_origin = None
+        self.drag_selection = None
 
         self.image: Image.Image | None = None
         self.image_path: Path | None = None
@@ -154,9 +158,47 @@ class Recortadora:
         self.canvas.bind("<Button-4>", lambda event: self._wheel_zoom_steps(event, 1))
         self.canvas.bind("<Button-5>", lambda event: self._wheel_zoom_steps(event, -1))
 
-        side = ttk.Frame(body, style="Panel.TFrame", padding=16, width=320)
-        side.pack(side="right", fill="y")
-        side.pack_propagate(False)
+        # Panel lateral desplazable: mantiene accesibles todos los ajustes
+        # incluso en pantallas pequeñas o con escalado alto de Windows.
+        side_shell = ttk.Frame(body, style="Panel.TFrame", width=340)
+        side_shell.pack(side="right", fill="y")
+        side_shell.pack_propagate(False)
+        options_canvas = tk.Canvas(
+            side_shell, bg="#172640", highlightthickness=0, width=304, borderwidth=0
+        )
+        options_scroll = ttk.Scrollbar(
+            side_shell, orient="vertical", command=options_canvas.yview
+        )
+        options_canvas.configure(yscrollcommand=options_scroll.set)
+        options_scroll.pack(side="right", fill="y")
+        options_canvas.pack(side="left", fill="both", expand=True)
+        side = ttk.Frame(options_canvas, style="Panel.TFrame", padding=16)
+        side_window = options_canvas.create_window((0, 0), window=side, anchor="nw")
+
+        def _sync_options_scroll(_event=None):
+            options_canvas.configure(scrollregion=options_canvas.bbox("all"))
+
+        def _fit_options_width(event):
+            options_canvas.itemconfigure(side_window, width=event.width)
+
+        side.bind("<Configure>", _sync_options_scroll)
+        options_canvas.bind("<Configure>", _fit_options_width)
+
+        def _options_wheel(event):
+            if getattr(event, "delta", 0):
+                options_canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+            elif getattr(event, "num", None) == 4:
+                options_canvas.yview_scroll(-1, "units")
+            elif getattr(event, "num", None) == 5:
+                options_canvas.yview_scroll(1, "units")
+            return "break"
+
+        options_canvas.bind("<MouseWheel>", _options_wheel)
+        options_canvas.bind("<Button-4>", _options_wheel)
+        options_canvas.bind("<Button-5>", _options_wheel)
+        side.bind("<MouseWheel>", _options_wheel)
+        side.bind("<Button-4>", _options_wheel)
+        side.bind("<Button-5>", _options_wheel)
         ttk.Label(side, text="Encuadre", style="Panel.TLabel", font=("Segoe UI", 13, "bold")).pack(anchor="w")
         ttk.Button(side, text="Generar y guardar copia", style="Accent.TButton", command=self.save_image).pack(fill="x", pady=(10, 4))
         ttk.Label(side, text="Por defecto crea una copia; el original se conserva.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(0, 8))
@@ -165,7 +207,7 @@ class Recortadora:
         ratio.pack(fill="x")
         ratio.bind("<<ComboboxSelected>>", lambda _e: self._clear_selection())
         ttk.Checkbutton(side, text="Mostrar cuadrícula", variable=self.grid_enabled, command=self._draw_selection).pack(anchor="w", pady=(8, 2))
-        ttk.Label(side, text="Arrastra sobre la fotografía para marcar el recorte. Usa las barras para desplazarte cuando amplíes.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(4, 12))
+        ttk.Label(side, text="Dibuja el recorte; después puedes moverlo desde dentro o cambiar su tamaño desde las esquinas. La proporción se mantiene bloqueada.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(4, 8))
         ttk.Separator(side).pack(fill="x", pady=8)
         ttk.Label(side, text="Salida", style="Panel.TLabel", font=("Segoe UI", 13, "bold")).pack(anchor="w", pady=(4, 0))
         ttk.Checkbutton(side, text="Editar el archivo original (sobrescribir)", variable=self.edit_original).pack(anchor="w", pady=(8, 8))
@@ -180,6 +222,8 @@ class Recortadora:
         self.quality_scale.pack(fill="x")
         self.quality_value = ttk.Label(self.quality_frame, text="92 / 100", style="Panel.TLabel")
         self.quality_value.pack(anchor="e")
+        self.webp_lossless_check = ttk.Checkbutton(self.quality_frame, text="WEBP sin pérdida (lossless)", variable=self.webp_lossless, command=self._estimate)
+        self.webp_lossless_check.pack(anchor="w", pady=(4, 0))
         self.png_frame = ttk.Frame(side, style="Panel.TFrame")
         ttk.Label(self.png_frame, text="Compresión PNG (sin pérdida)", style="Panel.TLabel").pack(anchor="w")
         ttk.Spinbox(self.png_frame, from_=0, to=9, textvariable=self.png_compress, width=6, command=self._estimate).pack(anchor="w", pady=4)
@@ -231,7 +275,8 @@ class Recortadora:
                 self.output_dir.set(str(self.image_path.parent / "Resultados"))
             self._save_config()
             fmt = (im.format or self.image_path.suffix.lstrip(".")).upper()
-            self.info.configure(text=f"{self.image_path.name}  ·  {im.width} × {im.height} px  ·  {fmt}  ·  {readable_size(self.image_path.stat().st_size)}")
+            self.original_size = self.image_path.stat().st_size
+            self.info.configure(text=f"{self.image_path.name}  ·  {im.width} × {im.height} px  ·  {fmt}  ·  {readable_size(self.original_size)}")
             self.zoom.set(1.0)
             self.selection = None
             self.root.after(100, self.fit_image)
@@ -297,10 +342,7 @@ class Recortadora:
             return
         w = max(1, int(self.image.width * self.display_scale))
         h = max(1, int(self.image.height * self.display_scale))
-        view = self.image.copy()
-        view.thumbnail((w, h), Image.Resampling.LANCZOS)
-        if view.size != (w, h):
-            view = self.image.resize((w, h), Image.Resampling.LANCZOS)
+        view = self.image.resize((w, h), Image.Resampling.LANCZOS)
         self.preview = ImageTk.PhotoImage(view)
         self.canvas.delete("all")
         self.canvas_image = self.canvas.create_image(0, 0, anchor="nw", image=self.preview)
@@ -311,33 +353,72 @@ class Recortadora:
     def _canvas_xy(self, event):
         return self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
 
+    def _selected_ratio(self):
+        ratio = RATIOS[self.ratio_name.get()]
+        if ratio is None and self.image is not None:
+            return self.image.width / self.image.height
+        return ratio
+
     def _drag_start(self, event):
         if self.image is None:
             return
         x, y = self._canvas_xy(event)
+        bounds_w, bounds_h = self.image.width * self.display_scale, self.image.height * self.display_scale
+        if self.selection:
+            x0, y0, x1, y1 = self.selection
+            corners = {"nw": (x0, y0), "ne": (x1, y0), "sw": (x0, y1), "se": (x1, y1)}
+            hit = next((name for name, (cx, cy) in corners.items() if abs(x-cx) <= 13 and abs(y-cy) <= 13), None)
+            if hit:
+                self.drag_mode, self.drag_corner = "resize", hit
+                self.drag_selection, self.drag_start = self.selection, (x, y)
+                return
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                self.drag_mode, self.drag_start, self.drag_selection = "move", (x, y), self.selection
+                return
+        self.drag_mode = "draw"
         self.drag_start = (x, y)
         self.selection = (x, y, x, y)
         self._draw_selection()
 
     def _drag_move(self, event):
-        if not self.drag_start:
+        if not self.drag_start or self.image is None:
             return
         x, y = self._canvas_xy(event)
-        x0, y0 = self.drag_start
-        ratio = RATIOS[self.ratio_name.get()]
-        dx, dy = x - x0, y - y0
-        if ratio:
-            if abs(dx) / max(abs(dy), 0.001) > ratio:
-                dy = abs(dx) / ratio * (1 if dy >= 0 else -1)
-            else:
-                dx = abs(dy) * ratio * (1 if dx >= 0 else -1)
-        x1 = max(0, min(self.image.width * self.display_scale, x0 + dx))
-        y1 = max(0, min(self.image.height * self.display_scale, y0 + dy))
-        self.selection = (max(0, min(x0, x1)), max(0, min(y0, y1)), max(0, min(self.image.width*self.display_scale, max(x0,x1))), max(0, min(self.image.height*self.display_scale, max(y0,y1))))
+        bw, bh = self.image.width * self.display_scale, self.image.height * self.display_scale
+        if self.drag_mode == "move":
+            x0, y0, x1, y1 = self.drag_selection
+            dx = max(-x0, min(bw-x1, x-self.drag_start[0]))
+            dy = max(-y0, min(bh-y1, y-self.drag_start[1]))
+            self.selection = (x0+dx, y0+dy, x1+dx, y1+dy)
+        elif self.drag_mode == "resize":
+            x0, y0, x1, y1 = self.drag_selection
+            corner = self.drag_corner
+            ax, ay = (x1 if "w" in corner else x0), (y1 if "n" in corner else y0)
+            sx, sy = (-1 if "w" in corner else 1), (-1 if "n" in corner else 1)
+            dx, dy = max(2, (x-ax)*sx), max(2, (y-ay)*sy)
+            ratio = self._selected_ratio()
+            if ratio:
+                if dx / dy > ratio: dy = dx / ratio
+                else: dx = dy * ratio
+            max_w, max_h = (ax if sx < 0 else bw-ax), (ay if sy < 0 else bh-ay)
+            factor = min(1.0, max_w/dx if dx else 1.0, max_h/dy if dy else 1.0)
+            dx, dy = dx*factor, dy*factor
+            px, py = ax+sx*dx, ay+sy*dy
+            self.selection = (min(ax,px), min(ay,py), max(ax,px), max(ay,py))
+        else:
+            x0, y0 = self.drag_start
+            dx, dy = x-x0, y-y0
+            ratio = self._selected_ratio()
+            if ratio:
+                if abs(dx) / max(abs(dy), 0.001) > ratio: dy = abs(dx) / ratio * (1 if dy >= 0 else -1)
+                else: dx = abs(dy) * ratio * (1 if dx >= 0 else -1)
+            px, py = max(0,min(bw,x0+dx)), max(0,min(bh,y0+dy))
+            self.selection = (min(x0,px), min(y0,py), max(x0,px), max(y0,py))
         self._draw_selection()
-
     def _drag_end(self, _event):
         self.drag_start = None
+        self.drag_mode = None
+        self.drag_selection = None
         self._estimate()
 
     def _draw_selection(self):
@@ -355,6 +436,8 @@ class Recortadora:
                 self.canvas.create_line(gx, y0, gx, y1, fill="#eaf2ff", width=1, dash=(3, 4), tags="crop_grid")
                 self.canvas.create_line(x0, gy, x1, gy, fill="#eaf2ff", width=1, dash=(3, 4), tags="crop_grid")
         self.canvas_rect = self.canvas.create_rectangle(x0, y0, x1, y1, outline="#ff786b", width=3, dash=(7, 4))
+        for hx, hy in ((x0,y0),(x1,y0),(x0,y1),(x1,y1)):
+            self.canvas.create_rectangle(hx-5,hy-5,hx+5,hy+5,fill="#ffffff",outline="#ff786b",width=2,tags="crop_grid")
 
     def _pan_start(self, event):
         self.canvas.scan_mark(event.x, event.y)
@@ -370,18 +453,23 @@ class Recortadora:
     def _output_image(self):
         if self.image is None:
             raise ValueError("Primero abre una fotografía.")
-        out = self.image.copy()
+        base = self.image
+        out = base
         if self.selection:
             x0, y0, x1, y1 = self.selection
+            scale_x = base.width / self.image.width
+            scale_y = base.height / self.image.height
             box = (
-                max(0, min(self.image.width, round(x0 / self.display_scale))),
-                max(0, min(self.image.height, round(y0 / self.display_scale))),
-                max(0, min(self.image.width, round(x1 / self.display_scale))),
-                max(0, min(self.image.height, round(y1 / self.display_scale))),
+                max(0, min(base.width, round(x0 / self.display_scale * scale_x))),
+                max(0, min(base.height, round(y0 / self.display_scale * scale_y))),
+                max(0, min(base.width, round(x1 / self.display_scale * scale_x))),
+                max(0, min(base.height, round(y1 / self.display_scale * scale_y))),
             )
             if box[2] <= box[0] or box[3] <= box[1]:
                 raise ValueError("El área de recorte es demasiado pequeña.")
-            out = out.crop(box)
+            out = base.crop(box)
+        else:
+            out = base.copy()
         fmt = self.output_format.get()
         if fmt == "JPEG" and out.mode not in ("RGB", "L"):
             if out.mode == "RGBA":
@@ -398,7 +486,10 @@ class Recortadora:
         if fmt == "JPEG":
             out.save(buf, "JPEG", quality=int(self.quality.get()), optimize=True)
         elif fmt == "WEBP":
-            out.save(buf, "WEBP", quality=int(self.quality.get()), method=6)
+            if self.webp_lossless.get():
+                out.save(buf, "WEBP", lossless=True, method=6)
+            else:
+                out.save(buf, "WEBP", quality=int(self.quality.get()), method=6)
         elif fmt == "PNG":
             out.save(buf, "PNG", compress_level=max(0, min(9, int(self.png_compress.get()))))
         else:
@@ -411,6 +502,7 @@ class Recortadora:
         fmt = self.output_format.get()
         if fmt in ("JPEG", "WEBP"):
             self.quality_frame.pack(fill="x", pady=4)
+            self.webp_lossless_check.pack(anchor="w", pady=(4, 0)) if fmt == "WEBP" else self.webp_lossless_check.pack_forget()
         elif fmt == "PNG":
             self.png_frame.pack(fill="x", pady=4)
         else:
@@ -423,10 +515,14 @@ class Recortadora:
             return
         try:
             _, _, data = self._encode()
-            self.estimate.configure(text=f"Peso estimado: {readable_size(len(data))}")
+            delta = len(data) - self.original_size
+            pct = (delta / self.original_size * 100) if self.original_size else 0
+            relation = "ahorro" if delta < 0 else "aumento" if delta > 0 else "sin cambio"
+            self.estimate.configure(text=f"Original: {readable_size(self.original_size)}\nResultado: {readable_size(len(data))}\n{relation.capitalize()}: {readable_size(abs(delta))} ({abs(pct):.1f}%)")
             self.quality_value.configure(text=f"{int(self.quality.get())} / 100")
         except Exception:
             self.estimate.configure(text="Peso estimado: —")
+
 
     def save_image(self):
         if self.image is None:

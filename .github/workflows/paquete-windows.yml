@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - recortadora-mejora-calidad
     paths:
       - "requirements.txt"
       - "Recortadora IG/**"
@@ -49,7 +50,7 @@ jobs:
           --collect-all pillow_avif
           "Recortadora IG/recortadora.py"
 
-      - name: Verificar ejecutable y dependencias
+      - name: Verificar ejecutable y dependencias ligeras
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
