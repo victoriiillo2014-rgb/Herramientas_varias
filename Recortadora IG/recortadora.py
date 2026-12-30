@@ -382,7 +382,7 @@ class Recortadora:
         else:
             x0, y0 = self.drag_start
             dx, dy = x-x0, y-y0
-            ratio = RATIOS[self.ratio_name.get()]
+            ratio = self._selected_ratio()
             if ratio:
                 if abs(dx) / max(abs(dy), 0.001) > ratio: dy = abs(dx) / ratio * (1 if dy >= 0 else -1)
                 else: dx = abs(dy) * ratio * (1 if dx >= 0 else -1)
