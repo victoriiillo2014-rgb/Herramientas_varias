@@ -229,13 +229,19 @@ class Recortadora:
         w = max(300, self.canvas.winfo_width() - 12)
         h = max(250, self.canvas.winfo_height() - 12)
         self.fit_scale = min(w / self.image.width, h / self.image.height, 1.0)
-        self.display_scale = self.fit_scale * self.zoom.get()
+        self.zoom.set(1.0)
+        self.display_scale = self.fit_scale
         self._render()
 
     def _zoom_changed(self, _value):
         if self.image is None:
             return
-        self.display_scale = self.fit_scale * self.zoom.get()
+        old_scale = max(self.display_scale, 0.0001)
+        new_scale = self.fit_scale * self.zoom.get()
+        factor = new_scale / old_scale
+        if self.selection:
+            self.selection = tuple(v * factor for v in self.selection)
+        self.display_scale = new_scale
         self._render()
 
     def _render(self):
@@ -281,7 +287,6 @@ class Recortadora:
         y1 = max(0, min(self.image.height * self.display_scale, y0 + dy))
         self.selection = (max(0, min(x0, x1)), max(0, min(y0, y1)), max(0, min(self.image.width*self.display_scale, max(x0,x1))), max(0, min(self.image.height*self.display_scale, max(y0,y1))))
         self._draw_selection()
-        self._estimate()
 
     def _drag_end(self, _event):
         self.drag_start = None
