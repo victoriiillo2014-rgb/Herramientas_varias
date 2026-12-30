@@ -60,7 +60,6 @@ class Recortadora:
         self.quality = tk.IntVar(value=92)
         self.png_compress = tk.IntVar(value=6)
         self.tiff_compress = tk.StringVar(value="tiff_deflate")
-        self.keep_crop = tk.BooleanVar(value=True)
         self.edit_original = tk.BooleanVar(value=False)  # Por defecto, guardar siempre una copia.
         self.filename = tk.StringVar()
         self.zoom = tk.DoubleVar(value=1.0)
@@ -159,18 +158,17 @@ class Recortadora:
         side.pack(side="right", fill="y")
         side.pack_propagate(False)
         ttk.Label(side, text="Encuadre", style="Panel.TLabel", font=("Segoe UI", 13, "bold")).pack(anchor="w")
-        ttk.Label(side, text="Proporción", style="Panel.TLabel").pack(anchor="w", pady=(14, 4))
+        ttk.Button(side, text="Generar y guardar copia", style="Accent.TButton", command=self.save_image).pack(fill="x", pady=(10, 4))
+        ttk.Label(side, text="Por defecto crea una copia; el original se conserva.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(0, 8))
+        ttk.Label(side, text="Proporción", style="Panel.TLabel").pack(anchor="w", pady=(8, 4))
         ratio = ttk.Combobox(side, textvariable=self.ratio_name, values=list(RATIOS), state="readonly")
         ratio.pack(fill="x")
         ratio.bind("<<ComboboxSelected>>", lambda _e: self._clear_selection())
         ttk.Checkbutton(side, text="Mostrar cuadrícula", variable=self.grid_enabled, command=self._draw_selection).pack(anchor="w", pady=(8, 2))
         ttk.Label(side, text="Arrastra sobre la fotografía para marcar el recorte. Usa las barras para desplazarte cuando amplíes.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(4, 12))
         ttk.Separator(side).pack(fill="x", pady=8)
-        ttk.Label(side, text="Salida", style="Panel.TLabel", font=("Segoe UI", 13, "bold")).pack(anchor="w")
-        ttk.Checkbutton(side, text="Recortar imagen", variable=self.keep_crop).pack(anchor="w", pady=(12, 4))
-        ttk.Label(side, text="Desmarca para convertir sin recortar.", style="Panel.TLabel").pack(anchor="w", pady=(0, 10))
-        ttk.Checkbutton(side, text="Editar el archivo original (sobrescribir)", variable=self.edit_original).pack(anchor="w", pady=(2, 8))
-        ttk.Label(side, text="Por defecto se guarda una copia y la fotografía original queda intacta.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(0, 8))
+        ttk.Label(side, text="Salida", style="Panel.TLabel", font=("Segoe UI", 13, "bold")).pack(anchor="w", pady=(4, 0))
+        ttk.Checkbutton(side, text="Editar el archivo original (sobrescribir)", variable=self.edit_original).pack(anchor="w", pady=(8, 8))
         ttk.Label(side, text="Formato", style="Panel.TLabel").pack(anchor="w")
         fmt = ttk.Combobox(side, textvariable=self.output_format, values=list(FORMATS), state="readonly")
         fmt.pack(fill="x", pady=(4, 8))
@@ -194,8 +192,7 @@ class Recortadora:
         ttk.Entry(side, textvariable=self.filename).pack(fill="x", pady=(4, 8))
         self.estimate = ttk.Label(side, text="Peso estimado: —", style="Panel.TLabel", font=("Segoe UI", 10, "bold"))
         self.estimate.pack(anchor="w", pady=(4, 12))
-        ttk.Button(side, text="Guardar imagen", style="Accent.TButton", command=self.save_image).pack(fill="x")
-        ttk.Label(side, text="Todo el proceso se realiza en este equipo.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(12, 0))
+        ttk.Label(side, text="Todo el proceso se realiza en este equipo.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(8, 0))
 
     def _folder_row(self, parent, label, var, command):
         row = ttk.Frame(parent, style="Panel.TFrame")
@@ -253,14 +250,20 @@ class Recortadora:
         self.display_scale = self.fit_scale
         self._render()
 
-    def _zoom_changed(self, _value):
+    def _zoom_changed(self, value):
+        # El selector y la rueda comparten la misma actualización de imagen.
+        self._apply_zoom(float(value))
+
+    def _apply_zoom(self, value):
         if self.image is None:
             return
+        value = max(0.25, min(3.0, float(value)))
         old_scale = max(self.display_scale, 0.0001)
-        new_scale = self.fit_scale * self.zoom.get()
+        new_scale = self.fit_scale * value
         factor = new_scale / old_scale
         if self.selection:
             self.selection = tuple(v * factor for v in self.selection)
+        self.zoom.set(value)
         self.display_scale = new_scale
         self._render()
 
@@ -277,7 +280,7 @@ class Recortadora:
         new_zoom = max(0.25, min(3.0, round(self.zoom.get() + direction * 0.12, 2)))
         if abs(new_zoom - self.zoom.get()) < 0.001:
             return "break"
-        self.zoom.set(new_zoom)
+        self._apply_zoom(new_zoom)
         self.root.update_idletasks()
         new_scale = self.display_scale
         target_x, target_y = image_x * new_scale, image_y * new_scale
@@ -368,7 +371,7 @@ class Recortadora:
         if self.image is None:
             raise ValueError("Primero abre una fotografía.")
         out = self.image.copy()
-        if self.keep_crop.get() and self.selection:
+        if self.selection:
             x0, y0, x1, y1 = self.selection
             box = (
                 max(0, min(self.image.width, round(x0 / self.display_scale))),
