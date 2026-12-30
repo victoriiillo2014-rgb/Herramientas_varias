@@ -68,7 +68,7 @@ jobs:
           if ($actual -ne $expected) { throw "SHA-256 del modelo ONNX no coincide: $actual" }
           Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/xinntao/Real-ESRGAN/master/LICENSE' -OutFile (Join-Path $target 'LICENSE-Real-ESRGAN-BSD-3-Clause.txt')
 
-      - name: Probar inferencia Real-ESRGAN ONNX en CPU y modo AUTO
+      - name: Probar inferencia Real-ESRGAN ONNX en CPU
         shell: pwsh
         run: |
           $env:PYTHONPATH = 'Recortadora IG'
