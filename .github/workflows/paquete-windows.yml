@@ -54,18 +54,29 @@ jobs:
           --collect-all onnxruntime
           "Recortadora IG/recortadora.py"
 
-      - name: Integrar bibliotecas CUDA y cuDNN en el paquete portable
+      - name: Integrar solo DLL de ejecución CUDA y cuDNN en el paquete portable
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $target = 'dist/Recortadora Convertible/Internal'
-          New-Item -ItemType Directory -Force -Path $target | Out-Null
-          python -m pip install --no-deps --target $target nvidia-cuda-nvrtc-cu12==12.9.86 nvidia-cuda-runtime-cu12==12.9.79 nvidia-cufft-cu12==11.4.1.4 nvidia-curand-cu12==10.3.10.19 nvidia-cublas-cu12==12.9.2.10 nvidia-cudnn-cu12==9.29.0.40 nvidia-nvjitlink-cu12==12.9.86
-          $dlls = Get-ChildItem (Join-Path $target 'nvidia') -Recurse -Filter '*.dll'
+          $stage = Join-Path $env:RUNNER_TEMP 'cuda-runtime-stage'
+          $target = 'dist/Recortadora Convertible/Internal/nvidia'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          python -m pip install --no-deps --target $stage nvidia-cuda-nvrtc-cu12==12.9.86 nvidia-cuda-runtime-cu12==12.9.79 nvidia-cufft-cu12==11.4.1.4 nvidia-curand-cu12==10.3.10.19 nvidia-cublas-cu12==12.9.2.10 nvidia-cudnn-cu12==9.29.0.40 nvidia-nvjitlink-cu12==12.9.86
+          $source = Join-Path $stage 'nvidia'
+          if (-not (Test-Path $source)) { throw 'No se han descargado los paquetes NVIDIA.' }
+          $bins = Get-ChildItem $source -Directory -Recurse -Filter 'bin'
+          foreach ($bin in $bins) {
+            $relative = $bin.FullName.Substring($source.Length).TrimStart('\')
+            $destination = Join-Path $target $relative
+            New-Item -ItemType Directory -Force -Path $destination | Out-Null
+            Get-ChildItem $bin.FullName -File -Filter '*.dll' | Copy-Item -Destination $destination -Force
+          }
+          $dlls = Get-ChildItem $target -Recurse -File -Filter '*.dll'
           if (-not ($dlls | Where-Object { $_.Name -match 'cudart|cublas|cudnn' })) {
             throw 'No se encontraron DLL esenciales de CUDA/cuDNN en Internal/nvidia.'
           }
-          Write-Host "DLL NVIDIA incluidas en Internal: $($dlls.Count)"
+          $totalMB = [math]::Round((($dlls | Measure-Object Length -Sum).Sum / 1MB), 1)
+          Write-Host "DLL NVIDIA incluidas: $($dlls.Count), tamaño total: $totalMB MB"
 
       - name: Integrar modelo Real-ESRGAN ONNX para CPU
         shell: pwsh
