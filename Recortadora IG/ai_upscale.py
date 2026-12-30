@@ -1,10 +1,27 @@
 """Tiled Real-ESRGAN inference with automatic DirectML GPU and CPU fallback."""
 from __future__ import annotations
 
+import os
 import threading
 from pathlib import Path
 
 from PIL import Image
+
+_DLL_DIRECTORY_HANDLES = []
+
+
+def _register_bundled_nvidia_dlls():
+    """Expose bundled CUDA/cuDNN DLL folders before ONNX Runtime is loaded."""
+    if os.name != "nt":
+        return
+    root = Path(__file__).resolve().parent / "nvidia"
+    if not root.is_dir():
+        return
+    for folder in root.rglob("bin"):
+        try:
+            _DLL_DIRECTORY_HANDLES.append(os.add_dll_directory(str(folder)))
+        except OSError:
+            pass
 
 
 def upscale_image(
@@ -22,6 +39,7 @@ def upscale_image(
 ) -> Image.Image:
     """Use DirectML when available in AUTO mode; always retain a CPU fallback."""
     import numpy as np
+    _register_bundled_nvidia_dlls()
     import onnxruntime as ort
 
     if scale not in (2, 4):
