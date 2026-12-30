@@ -38,8 +38,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
-      - name: Instalar runtime ONNX Runtime CPU para Recortadora
-        run: python -m pip install "numpy>=1.26,<3" "onnxruntime>=1.20,<2"
+      - name: Instalar runtime ONNX Runtime DirectML + CPU para Recortadora
+        run: python -m pip install "numpy>=1.26,<3" "onnxruntime-directml>=1.20,<2"
 
       - name: Comprobar sintaxis
         run: python -m py_compile "Recortadora IG/recortadora.py" "Recortadora IG/ai_upscale.py"
@@ -68,7 +68,7 @@ jobs:
           if ($actual -ne $expected) { throw "SHA-256 del modelo ONNX no coincide: $actual" }
           Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/xinntao/Real-ESRGAN/master/LICENSE' -OutFile (Join-Path $target 'LICENSE-Real-ESRGAN-BSD-3-Clause.txt')
 
-      - name: Probar inferencia Real-ESRGAN ONNX en CPU
+      - name: Probar inferencia Real-ESRGAN ONNX en CPU y modo AUTO GPU
         shell: pwsh
         run: |
           $env:PYTHONPATH = 'Recortadora IG'
@@ -80,15 +80,19 @@ jobs:
 
           model = Path('dist/Recortadora Convertible/Internal/realesrgan/realesrgan_x4_fp32.onnx')
           source = Image.new('RGB', (32, 32), (128, 128, 128))
-          for factor in (2, 4):
-              result = upscale_image(
-                  source, model, factor, threading.Event(),
-                  lambda _done, _total: None,
-                  threads=1, tile_size=32, overlap=8, strength=100,
-              )
-              expected = (32 * factor, 32 * factor)
-              assert result.size == expected, (factor, result.size, expected)
-              print(f'CPU ONNX {factor}x OK: {result.width}x{result.height}')
+          for mode in ('cpu', 'auto'):
+              for factor in (2, 4):
+                  active_backend = []
+                  result = upscale_image(
+                      source, model, factor, threading.Event(),
+                      lambda _done, _total: None,
+                      threads=1, tile_size=32, overlap=8, strength=100,
+                      execution_mode=mode, backend_callback=active_backend.append,
+                  )
+                  expected = (32 * factor, 32 * factor)
+                  assert result.size == expected, (mode, factor, result.size, expected)
+                  assert active_backend, f'No se informó el motor activo: {mode}'
+                  print(f'{mode.upper()} {active_backend[-1]} {factor}x OK: {result.width}x{result.height}')
           '@ | python -
 
       - name: Verificar ejecutable y dependencias
@@ -104,6 +108,7 @@ jobs:
           if (-not (Test-Path $model)) { throw 'No está incluido el modelo ONNX Real-ESRGAN.' }
           if ((Get-Item $model).Length -lt 50000000) { throw 'El modelo ONNX parece incompleto.' }
           if (-not (Get-ChildItem $internal -Recurse -Filter 'onnxruntime.dll' | Select-Object -First 1)) { throw 'No se encuentra ONNX Runtime dentro del paquete.' }
+          if (-not (Get-ChildItem $internal -Recurse -Filter '*dml*.dll' | Select-Object -First 1)) { throw 'No se encuentra el proveedor DirectML dentro del paquete.' }
           if (-not (Get-ChildItem $internal -Recurse -File | Where-Object { $_.Name -match 'PIL|pillow|heif|avif' } | Select-Object -First 1)) {
             throw 'No se encuentran las dependencias de imagen esperadas dentro de Internal.'
           }
