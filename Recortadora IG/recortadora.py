@@ -307,6 +307,7 @@ class Recortadora:
         self._estimate()
 
     def _draw_selection(self):
+        self.canvas.delete("crop_grid")
         if self.canvas_rect:
             self.canvas.delete(self.canvas_rect)
             self.canvas_rect = None
