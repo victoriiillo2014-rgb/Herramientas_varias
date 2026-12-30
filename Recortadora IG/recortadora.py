@@ -3,15 +3,15 @@ from __future__ import annotations
 import io
 import json
 import os
-import subprocess
 import sys
-import tempfile
+import threading
 import tkinter as tk
-from tkinter import simpledialog
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from PIL import Image, ImageOps, ImageTk
+
+from ai_upscale import upscale_image
 
 # Plugins opcionales incluidos en el paquete portable para formatos modernos.
 try:
@@ -72,6 +72,11 @@ class Recortadora:
         self.drag_mode = None
         self.drag_origin = None
         self.drag_selection = None
+        self.ai_busy = False
+        self.ai_cancel_event = None
+        self.ai_progress_window = None
+        self.ai_progressbar = None
+        self.ai_job_token = 0
 
         self.image: Image.Image | None = None
         self.image_path: Path | None = None
@@ -228,6 +233,9 @@ class Recortadora:
             self._save_config()
 
     def open_image(self):
+        if self.ai_busy:
+            messagebox.showinfo("Mejora en curso", "Espera a que termine la mejora o cancélala antes de abrir otra fotografía.")
+            return
         initial = self.source_dir.get() or str(Path.home())
         p = filedialog.askopenfilename(title="Abrir fotografía", initialdir=initial, filetypes=[("Imágenes", "*.jpg *.jpeg *.png *.webp *.bmp *.gif *.tif *.tiff *.heic *.heif *.avif"), ("Todos los archivos", "*.*")])
         if not p:
@@ -314,7 +322,8 @@ class Recortadora:
             return
         w = max(1, int(self.image.width * self.display_scale))
         h = max(1, int(self.image.height * self.display_scale))
-        view = self.image.copy()
+        display_source = self.enhanced_image or self.image
+        view = display_source.copy()
         view.thumbnail((w, h), Image.Resampling.LANCZOS)
         if view.size != (w, h):
             view = self.image.resize((w, h), Image.Resampling.LANCZOS)
@@ -498,55 +507,173 @@ class Recortadora:
 
 
     def reset_enhancement(self):
+        if self.ai_busy:
+            messagebox.showinfo("Mejora en curso", "Cancela o espera a que termine la mejora antes de retirarla.")
+            return
         self.enhanced_image = None
         self.enhance_status.configure(text="Mejora IA retirada · se usará la fotografía original")
+        self._render()
         self._estimate()
 
     def enhance_resolution(self):
         if self.image is None:
             messagebox.showinfo("Mejora de resolución", "Abre primero una fotografía.")
             return
-        exe = APP_DIR / "Internal" / "realesrgan" / "realesrgan-ncnn-vulkan.exe"
-        if not exe.exists():
-            messagebox.showerror("Motor de IA no disponible", "No se encuentra el motor Real-ESRGAN incluido en el paquete. No se aplicará una ampliación artificial.")
+        if self.ai_busy:
             return
-        scale = simpledialog.askinteger("Superresolución IA", "Factor de ampliación (2× o 4×):", minvalue=2, maxvalue=4, initialvalue=2)
+        model = APP_DIR / "Internal" / "realesrgan" / "realesrgan_x4_fp32.onnx"
+        if not model.is_file():
+            messagebox.showerror(
+                "Motor de IA no disponible",
+                "No se encuentra el modelo Real-ESRGAN ONNX incluido en el paquete. No se realizará una ampliación artificial."
+            )
+            return
+
+        scale = simpledialog.askinteger(
+            "Superresolución IA",
+            "Factor de ampliación (2× o 4×):",
+            minvalue=2, maxvalue=4, initialvalue=2
+        )
         if scale not in (2, 4):
             return
-        strength = simpledialog.askinteger("Intensidad de la mejora", "Intensidad de la restauración IA (0–100):\\n0 = ampliación suave sin restauración IA; 100 = restauración completa.", minvalue=0, maxvalue=100, initialvalue=75)
+        strength = simpledialog.askinteger(
+            "Intensidad de la mejora",
+            "Intensidad de restauración IA (0–100):\n0 = ampliación Lanczos; 100 = restauración IA completa.",
+            minvalue=0, maxvalue=100, initialvalue=75
+        )
         if strength is None:
             return
+
+        output_pixels = self.image.width * self.image.height * scale * scale
+        if output_pixels > 120_000_000:
+            if not messagebox.askyesno(
+                "Imagen de gran tamaño",
+                f"El resultado tendrá aproximadamente {output_pixels / 1_000_000:.0f} millones de píxeles. "
+                "Puede necesitar varios GB de memoria y tardar bastante. ¿Quieres continuar?"
+            ):
+                return
+
+        self.ai_busy = True
+        self.ai_job_token += 1
+        token = self.ai_job_token
+        self.ai_cancel_event = threading.Event()
+        source = self.image.copy()
+        self.enhance_status.configure(text=f"Preparando mejora IA · {scale}× · CPU")
+        self._show_ai_progress()
+        self.ai_thread = threading.Thread(
+            target=self._run_ai_worker,
+            args=(token, source, model, scale, strength, self.ai_cancel_event),
+            daemon=True,
+            name="Recortadora-RealESRGAN"
+        )
+        self.ai_thread.start()
+
+    def _show_ai_progress(self):
+        window = tk.Toplevel(self.root)
+        window.title("Mejorando resolución")
+        window.transient(self.root)
+        window.resizable(False, False)
+        window.protocol("WM_DELETE_WINDOW", self.cancel_enhancement)
+        frame = ttk.Frame(window, padding=18)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(
+            frame,
+            text="Real-ESRGAN está trabajando con el procesador.",
+            wraplength=360
+        ).pack(anchor="w", pady=(0, 10))
+        self.ai_progressbar = ttk.Progressbar(frame, mode="determinate", length=360, maximum=100)
+        self.ai_progressbar.pack(fill="x", pady=(0, 10))
+        ttk.Label(
+            frame,
+            text="Puedes seguir usando Windows. En equipos modestos puede tardar varios minutos.",
+            wraplength=360
+        ).pack(anchor="w", pady=(0, 12))
+        ttk.Button(frame, text="Cancelar mejora", command=self.cancel_enhancement).pack(anchor="e")
+        self.ai_progress_window = window
+        window.update_idletasks()
+        x = self.root.winfo_rootx() + max(0, (self.root.winfo_width() - window.winfo_width()) // 2)
+        y = self.root.winfo_rooty() + max(0, (self.root.winfo_height() - window.winfo_height()) // 2)
+        window.geometry(f"+{x}+{y}")
+
+    def cancel_enhancement(self):
+        if self.ai_cancel_event is not None:
+            self.ai_cancel_event.set()
+            self.enhance_status.configure(text="Cancelando mejora IA… (se detendrá al terminar el bloque actual)")
+        if self.ai_progress_window is not None and self.ai_progress_window.winfo_exists():
+            for child in self.ai_progress_window.winfo_children():
+                pass
+
+    def _run_ai_worker(self, token, source, model, scale, strength, cancel_event):
+        result = None
+        error = None
         try:
-            self.root.configure(cursor="watch")
-            self.root.update_idletasks()
-            with tempfile.TemporaryDirectory(prefix="recortadora_ai_") as temp:
-                tempdir = Path(temp)
-                source = tempdir / "entrada.png"
-                output_dir = tempdir / "salida"
-                output_dir.mkdir()
-                self.image.convert("RGB").save(source, "PNG")
-                cmd = [str(exe), "-i", str(source), "-o", str(output_dir), "-n", "realesrgan-x4plus", "-s", str(scale), "-f", "png"]
-                completed = subprocess.run(cmd, capture_output=True, text=True, timeout=900, cwd=str(exe.parent))
-                output = output_dir / "entrada.png"
-                if completed.returncode != 0 or not output.exists():
-                    detail = (completed.stderr or completed.stdout or "El motor no devolvió una imagen.").strip()
-                    raise RuntimeError(detail[-1800:])
-                with Image.open(output) as result:
-                    result.load()
-                    ai_result = result.convert("RGB")
-                if strength < 100:
-                    baseline = self.image.convert("RGB").resize(ai_result.size, Image.Resampling.LANCZOS)
-                    self.enhanced_image = Image.blend(baseline, ai_result, strength / 100.0)
-                else:
-                    self.enhanced_image = ai_result
-            self.enhance_status.configure(text=f"IA aplicada · {self.enhanced_image.width} × {self.enhanced_image.height} px ({scale}×)")
-            self._estimate()
-            messagebox.showinfo("Mejora completada", f"Superresolución Real-ESRGAN aplicada.\n\nNueva resolución: {self.enhanced_image.width} × {self.enhanced_image.height} px.\nEl original sigue intacto.")
+            def report_progress(done, total):
+                self.root.after(0, self._update_ai_progress, token, done, total)
+            result = upscale_image(
+                source=source,
+                model_path=model,
+                scale=scale,
+                cancel_event=cancel_event,
+                progress_callback=report_progress,
+                threads=2,
+                tile_size=128,
+                overlap=16,
+            )
+            if strength < 100:
+                baseline = source.convert("RGB").resize(result.size, Image.Resampling.LANCZOS)
+                result = Image.blend(baseline, result, strength / 100.0)
         except Exception as exc:
+            error = exc
+        self.root.after(0, self._finish_ai, token, result, error, scale)
+
+    def _update_ai_progress(self, token, done, total):
+        if token != self.ai_job_token or not self.ai_busy:
+            return
+        if self.ai_progressbar is not None and self.ai_progressbar.winfo_exists():
+            self.ai_progressbar.configure(maximum=max(1, total), value=done)
+        self.enhance_status.configure(text=f"Mejorando con IA · bloque {done}/{total} · CPU limitado a 2 hilos")
+
+    def _finish_ai(self, token, result, error, scale):
+        if token != self.ai_job_token:
+            return
+        self.ai_busy = False
+        self.ai_cancel_event = None
+        if self.ai_progress_window is not None:
+            try:
+                self.ai_progress_window.destroy()
+            except tk.TclError:
+                pass
+        self.ai_progress_window = None
+        self.ai_progressbar = None
+
+        if isinstance(error, InterruptedError):
+            self.enhance_status.configure(text="Mejora IA cancelada · se conserva la imagen original")
+            return
+        if error is not None:
             self.enhanced_image = None
-            messagebox.showerror("No se pudo mejorar", f"No se pudo completar la superresolución IA:\n{exc}")
-        finally:
-            self.root.configure(cursor="")
+            self.enhance_status.configure(text="No se pudo completar la mejora IA")
+            messagebox.showerror("No se pudo mejorar", f"Falló la superresolución ONNX:\n{error}")
+            return
+        if result is None:
+            self.enhance_status.configure(text="No se recibió ningún resultado")
+            return
+
+        self.enhanced_image = result
+        self.enhance_status.configure(
+            text=f"IA aplicada · {result.width} × {result.height} px ({scale}×)"
+        )
+        self._render()
+        self.estimate.configure(
+            text=f"Original: {readable_size(self.original_size)}\n"
+                 f"Resultado: pendiente de codificar\n"
+                 f"Resolución: {result.width} × {result.height} px"
+        )
+        messagebox.showinfo(
+            "Mejora completada",
+            f"Superresolución Real-ESRGAN aplicada.\n\n"
+            f"Nueva resolución: {result.width} × {result.height} px.\n"
+            "El original sigue intacto."
+        )
 
     def save_image(self):
         if self.image is None:
