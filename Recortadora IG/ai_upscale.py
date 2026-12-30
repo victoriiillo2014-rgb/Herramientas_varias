@@ -16,6 +16,7 @@ def upscale_image(
     threads: int = 2,
     tile_size: int = 128,
     overlap: int = 16,
+    strength: int = 100,
 ) -> Image.Image:
     """Run the x4 ONNX model in overlapping tiles; return native 2x or 4x output."""
     import numpy as np
@@ -47,7 +48,7 @@ def upscale_image(
     ys = list(range(0, height, tile_size))
     total = len(xs) * len(ys)
     output_scale = 4
-    result = Image.new("RGB", (width * output_scale, height * output_scale))
+    result = Image.new("RGB", (width * scale, height * scale))
     completed = 0
 
     for y0 in ys:
@@ -81,6 +82,12 @@ def upscale_image(
                 dx0, dy0 = x0 * 2, y0 * 2
             else:
                 dx0, dy0 = x0 * 4, y0 * 4
+
+            if strength < 100:
+                baseline = Image.fromarray(pixels[y0:y1, x0:x1], "RGB").resize(
+                    core.size, Image.Resampling.LANCZOS
+                )
+                core = Image.blend(baseline, core, max(0, min(100, strength)) / 100.0)
             result.paste(core, (dx0, dy0))
 
             completed += 1
