@@ -167,9 +167,47 @@ class Recortadora:
         self.canvas.bind("<Button-4>", lambda event: self._wheel_zoom_steps(event, 1))
         self.canvas.bind("<Button-5>", lambda event: self._wheel_zoom_steps(event, -1))
 
-        side = ttk.Frame(body, style="Panel.TFrame", padding=16, width=320)
-        side.pack(side="right", fill="y")
-        side.pack_propagate(False)
+        # Panel lateral desplazable: mantiene accesibles todos los ajustes
+        # incluso en pantallas pequeñas o con escalado alto de Windows.
+        side_shell = ttk.Frame(body, style="Panel.TFrame", width=340)
+        side_shell.pack(side="right", fill="y")
+        side_shell.pack_propagate(False)
+        options_canvas = tk.Canvas(
+            side_shell, bg="#172640", highlightthickness=0, width=304, borderwidth=0
+        )
+        options_scroll = ttk.Scrollbar(
+            side_shell, orient="vertical", command=options_canvas.yview
+        )
+        options_canvas.configure(yscrollcommand=options_scroll.set)
+        options_scroll.pack(side="right", fill="y")
+        options_canvas.pack(side="left", fill="both", expand=True)
+        side = ttk.Frame(options_canvas, style="Panel.TFrame", padding=16)
+        side_window = options_canvas.create_window((0, 0), window=side, anchor="nw")
+
+        def _sync_options_scroll(_event=None):
+            options_canvas.configure(scrollregion=options_canvas.bbox("all"))
+
+        def _fit_options_width(event):
+            options_canvas.itemconfigure(side_window, width=event.width)
+
+        side.bind("<Configure>", _sync_options_scroll)
+        options_canvas.bind("<Configure>", _fit_options_width)
+
+        def _options_wheel(event):
+            if getattr(event, "delta", 0):
+                options_canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+            elif getattr(event, "num", None) == 4:
+                options_canvas.yview_scroll(-1, "units")
+            elif getattr(event, "num", None) == 5:
+                options_canvas.yview_scroll(1, "units")
+            return "break"
+
+        options_canvas.bind("<MouseWheel>", _options_wheel)
+        options_canvas.bind("<Button-4>", _options_wheel)
+        options_canvas.bind("<Button-5>", _options_wheel)
+        side.bind("<MouseWheel>", _options_wheel)
+        side.bind("<Button-4>", _options_wheel)
+        side.bind("<Button-5>", _options_wheel)
         ttk.Label(side, text="Encuadre", style="Panel.TLabel", font=("Segoe UI", 13, "bold")).pack(anchor="w")
         ttk.Button(side, text="Generar y guardar copia", style="Accent.TButton", command=self.save_image).pack(fill="x", pady=(10, 4))
         ttk.Label(side, text="Por defecto crea una copia; el original se conserva.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(0, 8))
