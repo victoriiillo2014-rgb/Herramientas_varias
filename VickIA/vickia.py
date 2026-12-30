@@ -85,7 +85,7 @@ class VickIA:
         return outer
 
     def heading(self, parent, subtitle=None):
-        tk.Label(parent, text="VickIA", font=("Segoe UI", 27, "bold"),
+        tk.Label(parent, text="Suite VickIA", font=("Segoe UI", 27, "bold"),
                  fg=NAVY, bg=BG).pack(pady=(0, 2))
         tk.Frame(parent, bg=CYAN, height=3, width=72).pack(pady=(0, 8))
         if subtitle:
