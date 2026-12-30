@@ -15,7 +15,7 @@ def upscale_image(
     progress_callback,
     threads: int = 2,
     tile_size: int = 128,
-    overlap: int = 16,
+    overlap: int = 32,
     strength: int = 100,
 ) -> Image.Image:
     """Run the x4 ONNX model in overlapping tiles; return native 2x or 4x output."""
