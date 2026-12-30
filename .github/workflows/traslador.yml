@@ -1,0 +1,29 @@
+name: Construir Traslador
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "Traslador/**"
+      - ".github/workflows/traslador.yml"
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias
+        run: python -m pip install --upgrade pip pyinstaller pillow
+      - name: Preparar icono oficial
+        shell: pwsh
+        run: |
+          python -c "import base64,io; from PIL import Image; raw=base64.b64decode(open('Traslador/traslador_icon.jpg.b64',encoding='ascii').read()); im=Image.open(io.BytesIO(raw)).convert('RGBA'); im.save('Traslador/Traslador.ico',format='ICO',sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+      - name: Crear ejecutable
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name Traslador --icon=Traslador/Traslador.ico Traslador/traslador.py
+      - name: Publicar EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Traslador-Windows
+          path: dist/Traslador.exe
+          if-no-files-found: error
