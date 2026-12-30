@@ -327,6 +327,12 @@ class Recortadora:
     def _canvas_xy(self, event):
         return self.canvas.canvasx(event.x), self.canvas.canvasy(event.y)
 
+    def _selected_ratio(self):
+        ratio = RATIOS[self.ratio_name.get()]
+        if ratio is None and self.image is not None:
+            return self.image.width / self.image.height
+        return ratio
+
     def _drag_start(self, event):
         if self.image is None:
             return
@@ -364,7 +370,7 @@ class Recortadora:
             ax, ay = (x1 if "w" in corner else x0), (y1 if "n" in corner else y0)
             sx, sy = (-1 if "w" in corner else 1), (-1 if "n" in corner else 1)
             dx, dy = max(2, (x-ax)*sx), max(2, (y-ay)*sy)
-            ratio = RATIOS[self.ratio_name.get()]
+            ratio = self._selected_ratio()
             if ratio:
                 if dx / dy > ratio: dy = dx / ratio
                 else: dx = dy * ratio
