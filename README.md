@@ -1,17 +1,16 @@
 # Herramientas varias
 
-Suite portable de utilidades independientes para Windows.
+Este repositorio reúne utilidades independientes. La distribución que se genera desde este flujo es **exclusivamente Recortadora Convertible**.
 
-## Estructura de distribución
-- `Herramientas varias.exe` + `Internal/`: lanzador principal.
-- `Traslador/Traslador.exe` + `Traslador/Internal/`.
-- `Recortadora IG/Recortadora.exe` + `Recortadora IG/Internal/`.
-- `Reparación Repositorio de Fotos/`: se integrará con su ejecutable original y su carpeta Internal cuando se recupere el paquete que se generó anteriormente.
+## Recortadora Convertible
 
-## Recortadora
-Tratamiento local de imágenes. Pillow gestiona JPEG, PNG, WEBP, TIFF, BMP, GIF y otros formatos habituales; los complementos pillow-heif y pillow-avif-plugin añaden lectura HEIC/HEIF y AVIF. Las bibliotecas, extensiones nativas y codecs se empaquetan en `Internal`. No requiere instalación de Python.
+Aplicación portable para recortar y convertir imágenes en Windows. El ZIP contiene únicamente su ejecutable y la carpeta `Internal` con las dependencias necesarias. No incluye ni modifica Traslador ni Reparación Repositorio de Fotos.
 
-La aplicación permite recortar con proporciones habituales de Instagram o convertir sin recortar; controla calidad JPEG/WEBP y compresión sin pérdida PNG, además de TIFF. Nunca sobrescribe el original.
+La aplicación permite:
+- Recortar con proporciones Original, 1:1, 4:5, 1,91:1, 9:16 y 3:4.
+- Seleccionar el encuadre con el ratón, ampliar, desplazarse y mostrar una cuadrícula de tercios.
+- Convertir sin recortar.
+- Guardar en JPEG, PNG, WEBP o TIFF, ajustando la calidad o compresión correspondiente.
+- Consultar dimensiones, formato y peso original, y estimar el peso de salida.
 
-## Privacidad
-Las fotografías se procesan en el equipo y no se envían a servidores. GitHub Actions se utiliza únicamente para construir el ZIP portable.
+Las fotografías se procesan localmente y el original nunca se sobrescribe. GitHub Actions se utiliza únicamente para construir el ZIP portable de Recortadora Convertible.
