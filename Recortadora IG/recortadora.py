@@ -46,6 +46,7 @@ class Recortadora:
         self.root = root
         self.root.title("Recortadora Convertible")
         # Icono visible también en la ventana Tkinter, además del icono del ejecutable.
+        # En el paquete portable se carga desde Internal, incluido como recurso de PyInstaller.
         icon_path = Path(getattr(sys, "_MEIPASS", APP_DIR)) / "recortadora.ico"
         if not icon_path.is_file():
             icon_path = APP_DIR / "recortadora.ico"
