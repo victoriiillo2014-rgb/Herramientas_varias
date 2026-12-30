@@ -82,6 +82,7 @@ jobs:
           python -m PyInstaller --noconfirm --clean --onedir
           --contents-directory Internal --windowed
           --icon "Recortadora IG/recortadora.ico"
+          --add-data "Recortadora IG/recortadora.ico;."
           --name "Recortadora Convertible"
           --collect-all pillow_heif
           --collect-all pillow_avif
@@ -96,6 +97,7 @@ jobs:
           $internal = Join-Path $root 'Internal'
           if (-not (Test-Path $exe)) { throw 'No se ha generado el ejecutable de Recortadora Convertible.' }
           if (-not (Test-Path $internal)) { throw 'No se ha generado la carpeta Internal.' }
+          if (-not (Test-Path (Join-Path $internal 'recortadora.ico'))) { throw 'No se ha incluido el icono para la ventana.' }
           if (-not (Get-ChildItem $internal -Recurse -File | Where-Object { $_.Name -match 'PIL|pillow|heif|avif' } | Select-Object -First 1)) {
             throw 'No se encuentran las dependencias de imagen esperadas dentro de Internal.'
           }
