@@ -65,6 +65,14 @@ class VickIA:
             except tk.TclError:
                 pass
 
+    def center_window(self, window, width, height):
+        window.update_idletasks()
+        screen_w = window.winfo_screenwidth()
+        screen_h = window.winfo_screenheight()
+        x = max(0, (screen_w - width) // 2)
+        y = max(0, (screen_h - height) // 2)
+        window.geometry(f"{width}x{height}+{x}+{y}")
+
     def clear(self):
         for child in self.root.winfo_children():
             child.destroy()
@@ -107,7 +115,7 @@ class VickIA:
 
     def show_main(self):
         self.clear()
-        self.root.geometry("390x565")
+        self.center_window(self.root, 390, 565)
         p = self.frame()
         self.heading(p, "Centro de herramientas")
         for label in ("Cambiador", "Catalogador", "Compositor"):
@@ -145,7 +153,7 @@ class VickIA:
         win.title("VickIA · Ajustes")
         win.configure(bg=BG)
         win.resizable(False, False)
-        win.geometry("920x390")
+        win.geometry("920x500")
         try:
             icon = resource_path("icono.ico")
             if icon.exists():
@@ -215,10 +223,12 @@ class VickIA:
         tk.Button(bottom, text="Guardar", command=save_and_close,
                   font=("Segoe UI", 10, "bold"), fg="white", bg=NAVY,
                   activebackground="#24496e", relief="flat", padx=22, pady=7).pack(side="right")
-        tk.Button(bottom, text="Cancelar", command=win.destroy,
+        tk.Button(bottom, text="Volver", command=win.destroy,
                   font=("Segoe UI", 10), fg=NAVY, bg=BG, relief="flat",
                   padx=16, pady=7).pack(side="right", padx=8)
         win.transient(self.root)
+        self.center_window(win, 920, 500)
+        win.lift()
         win.grab_set()
 
 def main():
