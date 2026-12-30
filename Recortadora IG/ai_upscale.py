@@ -47,22 +47,33 @@ def upscale_image(
 
     session = None
     backend = "CPU"
-    gpu_error = None
-    if execution_mode == "auto" and "DmlExecutionProvider" in ort.get_available_providers():
-        try:
-            candidate = ort.InferenceSession(
-                str(model_path), sess_options=make_options(),
-                providers=[("DmlExecutionProvider", {"device_id": 0}), "CPUExecutionProvider"],
-            )
-            if "DmlExecutionProvider" in candidate.get_providers():
-                session = candidate
-                backend = "GPU · DirectML"
-        except Exception as exc:
-            gpu_error = exc
+    gpu_errors = []
+    if execution_mode == "auto":
+        available = set(ort.get_available_providers())
+        # Prefer CUDA on NVIDIA when its provider and runtime are genuinely usable.
+        # DirectML is the broader Windows GPU option for compatible Intel/AMD/NVIDIA.
+        candidates = []
+        if "CUDAExecutionProvider" in available:
+            candidates.append(("CUDAExecutionProvider", "GPU · CUDA"))
+        if "DmlExecutionProvider" in available:
+            candidates.append(("DmlExecutionProvider", "GPU · DirectML"))
+        for provider, label in candidates:
+            try:
+                candidate = ort.InferenceSession(
+                    str(model_path), sess_options=make_options(),
+                    providers=[(provider, {"device_id": 0}), "CPUExecutionProvider"],
+                )
+                if provider in candidate.get_providers():
+                    session = candidate
+                    backend = label
+                    break
+                gpu_errors.append(f"{provider}: no quedó activo")
+            except Exception as exc:
+                gpu_errors.append(f"{provider}: {exc}")
 
     if session is None:
         session = cpu_session()
-        backend = "CPU" if execution_mode == "cpu" else "CPU · GPU no compatible"
+        backend = "CPU" if execution_mode == "cpu" else "CPU · sin GPU compatible"
     if backend_callback:
         backend_callback(backend)
 
@@ -132,7 +143,7 @@ def upscale_image(
     except Exception:
         # A GPU can disappear or reject an operator after session creation.
         # Restart the complete job on CPU rather than leaving a partial image.
-        if backend != "GPU · DirectML" or execution_mode != "auto":
+        if not backend.startswith("GPU ·") or execution_mode != "auto":
             raise
         if cancel_event.is_set():
             raise InterruptedError("Mejora cancelada por el usuario.")
