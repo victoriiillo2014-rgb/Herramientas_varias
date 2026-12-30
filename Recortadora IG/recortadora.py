@@ -56,6 +56,7 @@ class Recortadora:
         self.image_path: Path | None = None
         self.preview: ImageTk.PhotoImage | None = None
         self.display_scale = 1.0
+        self.fit_scale = 1.0
         self.selection = None
         self.drag_start = None
         self.canvas_image = None
@@ -227,13 +228,14 @@ class Recortadora:
         self.root.update_idletasks()
         w = max(300, self.canvas.winfo_width() - 12)
         h = max(250, self.canvas.winfo_height() - 12)
-        self.display_scale = min(w / self.image.width, h / self.image.height, 1.0) * self.zoom.get()
+        self.fit_scale = min(w / self.image.width, h / self.image.height, 1.0)
+        self.display_scale = self.fit_scale * self.zoom.get()
         self._render()
 
     def _zoom_changed(self, _value):
         if self.image is None:
             return
-        self.display_scale = min(1.0, self.display_scale / max(self.zoom.get(), 0.01)) * self.zoom.get()
+        self.display_scale = self.fit_scale * self.zoom.get()
         self._render()
 
     def _render(self):
