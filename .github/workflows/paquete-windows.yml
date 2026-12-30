@@ -88,10 +88,11 @@ jobs:
           --collect-all pillow_avif
           "Recortadora IG/recortadora.py"
 
-      - name: Verificar ejecutable y dependencias ligeras
+      - name: Verificar icono incrustado en el ejecutable y dependencias
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          python -m pip install pefile
           $root = 'dist/Recortadora Convertible'
           $exe = Join-Path $root 'Recortadora Convertible.exe'
           $internal = Join-Path $root 'Internal'
@@ -101,9 +102,22 @@ jobs:
           if (-not (Get-ChildItem $internal -Recurse -File | Where-Object { $_.Name -match 'PIL|pillow|heif|avif' } | Select-Object -First 1)) {
             throw 'No se encuentran las dependencias de imagen esperadas dentro de Internal.'
           }
+          @'
+          import pefile
+          path = r"dist/Recortadora Convertible/Recortadora Convertible.exe"
+          pe = pefile.PE(path)
+          resources = getattr(pe, "DIRECTORY_ENTRY_RESOURCE", None)
+          if resources is None:
+              raise SystemExit("El ejecutable no contiene recursos de Windows.")
+          types = {entry.id for entry in resources.entries if entry.id is not None}
+          if 14 not in types or 3 not in types:
+              raise SystemExit("Falta el grupo de iconos (RT_GROUP_ICON/RT_ICON) incrustado en el EXE.")
+          print("Icono de Windows incrustado y verificado en el EXE.")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'La verificación del icono incrustado ha fallado.' }
           Write-Host "Ejecutable: $((Get-Item $exe).Length) bytes"
           Write-Host "Archivos internos: $((Get-ChildItem $internal -Recurse -File).Count)"
-
+          
       - name: Crear ZIP portable exclusivo de Recortadora Convertible
         shell: pwsh
         run: |
