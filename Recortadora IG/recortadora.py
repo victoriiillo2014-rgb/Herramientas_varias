@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import threading
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
@@ -79,6 +80,8 @@ class Recortadora:
         self.ai_progressbar = None
         self.ai_backend_label = None
         self.ai_backend_name = "detectando hardware"
+        self.ai_started_at = None
+        self.ai_eta_label = None
         self.ai_job_token = 0
 
         self.image: Image.Image | None = None
@@ -603,6 +606,7 @@ class Recortadora:
         self.ai_cancel_event = threading.Event()
         source = self.image
         self.ai_backend_name = "detectando hardware"
+        self.ai_started_at = time.monotonic()
         self.enhance_status.configure(text=f"Preparando mejora IA · {scale}× · {self.ai_mode.get()}")
         self._show_ai_progress()
         self.ai_thread = threading.Thread(
@@ -628,7 +632,9 @@ class Recortadora:
         )
         self.ai_backend_label.pack(anchor="w", pady=(0, 10))
         self.ai_progressbar = ttk.Progressbar(frame, mode="determinate", length=360, maximum=100)
-        self.ai_progressbar.pack(fill="x", pady=(0, 10))
+        self.ai_progressbar.pack(fill="x", pady=(0, 6))
+        self.ai_eta_label = ttk.Label(frame, text="Tiempo restante estimado: calculando…", wraplength=360)
+        self.ai_eta_label.pack(anchor="w", pady=(0, 10))
         ttk.Label(
             frame,
             text="Puedes seguir usando Windows. En equipos modestos puede tardar varios minutos.",
@@ -687,6 +693,20 @@ class Recortadora:
             return
         if self.ai_progressbar is not None and self.ai_progressbar.winfo_exists():
             self.ai_progressbar.configure(maximum=max(1, total), value=done)
+        elapsed = max(0.0, time.monotonic() - (self.ai_started_at or time.monotonic()))
+        remaining = (elapsed / done) * max(0, total - done) if done > 0 else None
+        if remaining is None:
+            eta_text = "Tiempo restante estimado: calculando…"
+        else:
+            seconds = max(0, int(remaining))
+            if seconds >= 3600:
+                eta_text = f"Tiempo restante estimado: {seconds // 3600} h {(seconds % 3600) // 60:02d} min"
+            elif seconds >= 60:
+                eta_text = f"Tiempo restante estimado: {seconds // 60} min {seconds % 60:02d} s"
+            else:
+                eta_text = f"Tiempo restante estimado: {seconds} s"
+        if self.ai_eta_label is not None and self.ai_eta_label.winfo_exists():
+            self.ai_eta_label.configure(text=eta_text)
         self.enhance_status.configure(text=f"Mejorando con IA · bloque {done}/{total} · {self.ai_backend_name}")
 
     def _finish_ai(self, token, result, error, scale):
@@ -702,6 +722,8 @@ class Recortadora:
         self.ai_progress_window = None
         self.ai_progressbar = None
         self.ai_backend_label = None
+        self.ai_eta_label = None
+        self.ai_started_at = None
 
         if isinstance(error, InterruptedError):
             self.enhance_status.configure(text="Mejora IA cancelada · se conserva la imagen original")
