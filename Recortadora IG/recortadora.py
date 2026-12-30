@@ -45,7 +45,7 @@ def readable_size(n: int) -> str:
 class Recortadora:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("Recortadora")
+        self.root.title("Recortadora Convertible")
         self.root.configure(bg="#101b31")
         self.root.minsize(1000, 680)
         try:
@@ -63,6 +63,7 @@ class Recortadora:
         self.keep_crop = tk.BooleanVar(value=True)
         self.filename = tk.StringVar()
         self.zoom = tk.DoubleVar(value=1.0)
+        self.grid_enabled = tk.BooleanVar(value=True)
 
         self.image: Image.Image | None = None
         self.image_path: Path | None = None
@@ -113,7 +114,7 @@ class Recortadora:
         outer.pack(fill="both", expand=True)
         header = ttk.Frame(outer)
         header.pack(fill="x", pady=(0, 12))
-        ttk.Label(header, text="Recortadora", style="Title.TLabel").pack(side="left")
+        ttk.Label(header, text="Recortadora Convertible", style="Title.TLabel").pack(side="left")
         ttk.Label(header, text="Recorte y conversión local de imágenes", foreground="#9eb1ce").pack(side="left", padx=18, pady=(10, 0))
 
         folders = ttk.Frame(outer, style="Panel.TFrame", padding=12)
@@ -158,7 +159,8 @@ class Recortadora:
         ratio = ttk.Combobox(side, textvariable=self.ratio_name, values=list(RATIOS), state="readonly")
         ratio.pack(fill="x")
         ratio.bind("<<ComboboxSelected>>", lambda _e: self._clear_selection())
-        ttk.Label(side, text="Arrastra sobre la fotografía para marcar el recorte. Usa las barras para desplazarte cuando amplíes.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(8, 12))
+        ttk.Checkbutton(side, text="Mostrar cuadrícula", variable=self.grid_enabled, command=self._draw_selection).pack(anchor="w", pady=(8, 2))
+        ttk.Label(side, text="Arrastra sobre la fotografía para marcar el recorte. Usa las barras para desplazarte cuando amplíes.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(4, 12))
         ttk.Separator(side).pack(fill="x", pady=8)
         ttk.Label(side, text="Salida", style="Panel.TLabel", font=("Segoe UI", 13, "bold")).pack(anchor="w")
         ttk.Checkbutton(side, text="Recortar imagen", variable=self.keep_crop).pack(anchor="w", pady=(12, 4))
@@ -311,6 +313,12 @@ class Recortadora:
         if not self.selection:
             return
         x0, y0, x1, y1 = self.selection
+        if self.grid_enabled.get() and x1 > x0 and y1 > y0:
+            for fraction in (1 / 3, 2 / 3):
+                gx = x0 + (x1 - x0) * fraction
+                gy = y0 + (y1 - y0) * fraction
+                self.canvas.create_line(gx, y0, gx, y1, fill="#eaf2ff", width=1, dash=(3, 4), tags="crop_grid")
+                self.canvas.create_line(x0, gy, x1, gy, fill="#eaf2ff", width=1, dash=(3, 4), tags="crop_grid")
         self.canvas_rect = self.canvas.create_rectangle(x0, y0, x1, y1, outline="#ff786b", width=3, dash=(7, 4))
 
     def _pan_start(self, event):
@@ -387,7 +395,7 @@ class Recortadora:
 
     def save_image(self):
         if self.image is None:
-            messagebox.showinfo("Recortadora", "Abre primero una fotografía.")
+            messagebox.showinfo("Recortadora Convertible", "Abre primero una fotografía.")
             return
         folder = Path(self.output_dir.get().strip()) if self.output_dir.get().strip() else self.image_path.parent / "Resultados"
         try:
