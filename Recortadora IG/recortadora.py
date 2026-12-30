@@ -61,6 +61,7 @@ class Recortadora:
         self.png_compress = tk.IntVar(value=6)
         self.tiff_compress = tk.StringVar(value="tiff_deflate")
         self.keep_crop = tk.BooleanVar(value=True)
+        self.edit_original = tk.BooleanVar(value=False)  # Por defecto, guardar siempre una copia.
         self.filename = tk.StringVar()
         self.zoom = tk.DoubleVar(value=1.0)
         self.grid_enabled = tk.BooleanVar(value=True)
@@ -150,6 +151,9 @@ class Recortadora:
         self.canvas.bind("<ButtonRelease-1>", self._drag_end)
         self.canvas.bind("<ButtonPress-2>", self._pan_start)
         self.canvas.bind("<B2-Motion>", self._pan_move)
+        self.canvas.bind("<MouseWheel>", self._wheel_zoom)
+        self.canvas.bind("<Button-4>", lambda event: self._wheel_zoom_steps(event, 1))
+        self.canvas.bind("<Button-5>", lambda event: self._wheel_zoom_steps(event, -1))
 
         side = ttk.Frame(body, style="Panel.TFrame", padding=16, width=320)
         side.pack(side="right", fill="y")
@@ -165,6 +169,8 @@ class Recortadora:
         ttk.Label(side, text="Salida", style="Panel.TLabel", font=("Segoe UI", 13, "bold")).pack(anchor="w")
         ttk.Checkbutton(side, text="Recortar imagen", variable=self.keep_crop).pack(anchor="w", pady=(12, 4))
         ttk.Label(side, text="Desmarca para convertir sin recortar.", style="Panel.TLabel").pack(anchor="w", pady=(0, 10))
+        ttk.Checkbutton(side, text="Editar el archivo original (sobrescribir)", variable=self.edit_original).pack(anchor="w", pady=(2, 8))
+        ttk.Label(side, text="Por defecto se guarda una copia y la fotografía original queda intacta.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(0, 8))
         ttk.Label(side, text="Formato", style="Panel.TLabel").pack(anchor="w")
         fmt = ttk.Combobox(side, textvariable=self.output_format, values=list(FORMATS), state="readonly")
         fmt.pack(fill="x", pady=(4, 8))
@@ -188,8 +194,8 @@ class Recortadora:
         ttk.Entry(side, textvariable=self.filename).pack(fill="x", pady=(4, 8))
         self.estimate = ttk.Label(side, text="Peso estimado: —", style="Panel.TLabel", font=("Segoe UI", 10, "bold"))
         self.estimate.pack(anchor="w", pady=(4, 12))
-        ttk.Button(side, text="Guardar copia", style="Accent.TButton", command=self.save_image).pack(fill="x")
-        ttk.Label(side, text="El original nunca se modifica. Todo el proceso se realiza en este equipo.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(12, 0))
+        ttk.Button(side, text="Guardar imagen", style="Accent.TButton", command=self.save_image).pack(fill="x")
+        ttk.Label(side, text="Todo el proceso se realiza en este equipo.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(12, 0))
 
     def _folder_row(self, parent, label, var, command):
         row = ttk.Frame(parent, style="Panel.TFrame")
@@ -257,6 +263,31 @@ class Recortadora:
             self.selection = tuple(v * factor for v in self.selection)
         self.display_scale = new_scale
         self._render()
+
+    def _wheel_zoom(self, event):
+        direction = 1 if event.delta > 0 else -1
+        return self._wheel_zoom_steps(event, direction)
+
+    def _wheel_zoom_steps(self, event, direction):
+        if self.image is None:
+            return "break"
+        old_scale = max(self.display_scale, 0.0001)
+        canvas_x, canvas_y = self._canvas_xy(event)
+        image_x, image_y = canvas_x / old_scale, canvas_y / old_scale
+        new_zoom = max(0.25, min(3.0, round(self.zoom.get() + direction * 0.12, 2)))
+        if abs(new_zoom - self.zoom.get()) < 0.001:
+            return "break"
+        self.zoom.set(new_zoom)
+        self.root.update_idletasks()
+        new_scale = self.display_scale
+        target_x, target_y = image_x * new_scale, image_y * new_scale
+        region = self.canvas.cget("scrollregion").split()
+        if len(region) == 4:
+            total_w = max(1.0, float(region[2]) - float(region[0]))
+            total_h = max(1.0, float(region[3]) - float(region[1]))
+            self.canvas.xview_moveto(max(0.0, min(1.0, (target_x - event.x) / total_w)))
+            self.canvas.yview_moveto(max(0.0, min(1.0, (target_y - event.y) / total_h)))
+        return "break"
 
     def _render(self):
         if self.image is None:
@@ -398,25 +429,50 @@ class Recortadora:
         if self.image is None:
             messagebox.showinfo("Recortadora Convertible", "Abre primero una fotografía.")
             return
-        folder = Path(self.output_dir.get().strip()) if self.output_dir.get().strip() else self.image_path.parent / "Resultados"
         try:
-            folder.mkdir(parents=True, exist_ok=True)
             _, fmt, data = self._encode()
-            base = self.filename.get().strip() or self.image_path.stem
-            base = Path(base).name
-            dest = folder / (base + FORMATS[fmt])
-            index = 2
-            while dest.exists() and dest.resolve() != self.image_path.resolve():
-                dest = folder / f"{base}_{index}{FORMATS[fmt]}"
-                index += 1
-            if dest.resolve() == self.image_path.resolve():
-                dest = folder / f"{base}_copia{FORMATS[fmt]}"
-            dest.write_bytes(data)
-            self.output_dir.set(str(folder))
-            self._save_config()
-            messagebox.showinfo("Recortadora", f"Copia guardada correctamente:\n{dest}\n\n{readable_size(len(data))}")
+            if self.edit_original.get():
+                original_ext = self.image_path.suffix.lower()
+                compatible = {
+                    "JPEG": {".jpg", ".jpeg"},
+                    "PNG": {".png"},
+                    "WEBP": {".webp"},
+                    "TIFF": {".tif", ".tiff"},
+                }
+                if original_ext not in compatible[fmt]:
+                    expected = ", ".join(sorted(compatible[fmt]))
+                    messagebox.showwarning(
+                        "Formato distinto",
+                        f"Para sobrescribir el original, el formato elegido debe coincidir con su extensión ({original_ext}).\n\n"
+                        f"El formato {fmt} utiliza: {expected}. Cambia el formato o desmarca «Editar el archivo original» para guardar una copia."
+                    )
+                    return
+                if not messagebox.askyesno(
+                    "Confirmar sobrescritura",
+                    f"Vas a sustituir permanentemente el archivo original:\n{self.image_path}\n\n"
+                    "Esta acción no se puede deshacer desde Recortadora. ¿Quieres continuar?"
+                ):
+                    return
+                dest = self.image_path
+                dest.write_bytes(data)
+                message = f"Archivo original actualizado:\n{dest}"
+            else:
+                folder = Path(self.output_dir.get().strip()) if self.output_dir.get().strip() else self.image_path.parent / "Resultados"
+                folder.mkdir(parents=True, exist_ok=True)
+                base = self.filename.get().strip() or self.image_path.stem
+                base = Path(base).name
+                dest = folder / (base + FORMATS[fmt])
+                index = 2
+                while dest.exists() or dest.resolve() == self.image_path.resolve():
+                    dest = folder / f"{base}_{index}{FORMATS[fmt]}"
+                    index += 1
+                dest.write_bytes(data)
+                self.output_dir.set(str(folder))
+                self._save_config()
+                message = f"Copia guardada correctamente:\n{dest}"
+            messagebox.showinfo("Recortadora", f"{message}\n\n{readable_size(len(data))}")
         except Exception as exc:
-            messagebox.showerror("No se pudo guardar", f"No se pudo guardar la copia:\n{exc}")
+            messagebox.showerror("No se pudo guardar", f"No se pudo guardar la imagen:\n{exc}")
 
 if __name__ == "__main__":
     root = tk.Tk()
