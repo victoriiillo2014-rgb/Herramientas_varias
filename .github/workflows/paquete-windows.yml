@@ -58,17 +58,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $site = python -c "import site; print(site.getsitepackages()[0])"
-          $source = Join-Path $site 'nvidia'
-          $target = 'dist/Recortadora Convertible/Internal/nvidia'
-          if (-not (Test-Path $source)) { throw 'No se instalaron las bibliotecas NVIDIA CUDA/cuDNN.' }
+          $target = 'dist/Recortadora Convertible/Internal'
           New-Item -ItemType Directory -Force -Path $target | Out-Null
-          Copy-Item $source $target -Recurse -Force
-          $dlls = Get-ChildItem $target -Recurse -Filter '*.dll'
+          python -m pip install --no-deps --target $target nvidia-cuda-nvrtc-cu12==12.9.86 nvidia-cuda-runtime-cu12==12.9.79 nvidia-cufft-cu12==11.4.1.4 nvidia-curand-cu12==10.3.10.19 nvidia-cublas-cu12==12.9.2.10 nvidia-cudnn-cu12==9.29.0.40 nvidia-nvjitlink-cu12==12.9.86
+          $dlls = Get-ChildItem (Join-Path $target 'nvidia') -Recurse -Filter '*.dll'
           if (-not ($dlls | Where-Object { $_.Name -match 'cudart|cublas|cudnn' })) {
-            throw 'No se encontraron DLL esenciales de CUDA/cuDNN.'
+            throw 'No se encontraron DLL esenciales de CUDA/cuDNN en Internal/nvidia.'
           }
-          Write-Host "DLL NVIDIA incluidas: $($dlls.Count)"
+          Write-Host "DLL NVIDIA incluidas en Internal: $($dlls.Count)"
 
       - name: Integrar modelo Real-ESRGAN ONNX para CPU
         shell: pwsh
