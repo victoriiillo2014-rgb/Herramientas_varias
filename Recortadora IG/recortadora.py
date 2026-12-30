@@ -120,7 +120,7 @@ class Recortadora:
         header.pack(fill="x", pady=(0, 12))
         title_line = ttk.Frame(header)
         title_line.pack(anchor="center")
-        ttk.Label(title_line, text="Recortadora convertible", style="Title.TLabel").pack(side="left")
+        ttk.Label(title_line, text="RECORTADORA CONVERTIBLE", style="Title.TLabel").pack(side="left")
         ttk.Label(title_line, text="by VickIA", background="#101b31", foreground="#ff9a8f",
                   font=("Segoe UI", 13, "bold")).pack(side="left", padx=(14, 0), pady=(10, 0))
 
