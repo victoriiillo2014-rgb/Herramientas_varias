@@ -323,10 +323,7 @@ class Recortadora:
         w = max(1, int(self.image.width * self.display_scale))
         h = max(1, int(self.image.height * self.display_scale))
         display_source = self.enhanced_image or self.image
-        view = display_source.copy()
-        view.thumbnail((w, h), Image.Resampling.LANCZOS)
-        if view.size != (w, h):
-            view = self.image.resize((w, h), Image.Resampling.LANCZOS)
+        view = display_source.resize((w, h), Image.Resampling.LANCZOS)
         self.preview = ImageTk.PhotoImage(view)
         self.canvas.delete("all")
         self.canvas_image = self.canvas.create_image(0, 0, anchor="nw", image=self.preview)
@@ -438,7 +435,7 @@ class Recortadora:
         if self.image is None:
             raise ValueError("Primero abre una fotografía.")
         base = self.enhanced_image or self.image
-        out = base.copy()
+        out = base
         if self.selection:
             x0, y0, x1, y1 = self.selection
             scale_x = base.width / self.image.width
@@ -451,7 +448,9 @@ class Recortadora:
             )
             if box[2] <= box[0] or box[3] <= box[1]:
                 raise ValueError("El área de recorte es demasiado pequeña.")
-            out = out.crop(box)
+            out = base.crop(box)
+        else:
+            out = base.copy()
         fmt = self.output_format.get()
         if fmt == "JPEG" and out.mode not in ("RGB", "L"):
             if out.mode == "RGBA":
@@ -607,6 +606,11 @@ class Recortadora:
         result = None
         error = None
         try:
+            try:
+                import ctypes
+                ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), -1)
+            except Exception:
+                pass
             def report_progress(done, total):
                 self.root.after(0, self._update_ai_progress, token, done, total)
             result = upscale_image(
@@ -618,10 +622,8 @@ class Recortadora:
                 threads=2,
                 tile_size=128,
                 overlap=16,
+                strength=strength,
             )
-            if strength < 100:
-                baseline = source.convert("RGB").resize(result.size, Image.Resampling.LANCZOS)
-                result = Image.blend(baseline, result, strength / 100.0)
         except Exception as exc:
             error = exc
         self.root.after(0, self._finish_ai, token, result, error, scale)
