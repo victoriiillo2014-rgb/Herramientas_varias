@@ -1,27 +1,150 @@
 """Tiled Real-ESRGAN inference with automatic DirectML GPU and CPU fallback."""
 from __future__ import annotations
 
+import json
 import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
 import threading
 from pathlib import Path
 
 from PIL import Image
 
-_DLL_DIRECTORY_HANDLES = []
-
-
-def _register_bundled_nvidia_dlls():
-    """Expose bundled CUDA/cuDNN DLL folders before ONNX Runtime is loaded."""
+def _find_system_gpu_python():
+    """Find an existing Python installation that already has a usable GPU ORT provider."""
     if os.name != "nt":
-        return
-    root = Path(__file__).resolve().parent / "nvidia"
-    if not root.is_dir():
-        return
-    for folder in root.rglob("bin"):
+        return None
+    candidates = []
+    for command in ("python.exe", "python3.exe"):
+        found = shutil.which(command)
+        if found:
+            candidates.append(found)
+    launcher = shutil.which("py.exe")
+    if launcher:
         try:
-            _DLL_DIRECTORY_HANDLES.append(os.add_dll_directory(str(folder)))
-        except OSError:
+            listing = subprocess.run(
+                [launcher, "-0p"], capture_output=True, text=True, timeout=5,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            if listing.returncode == 0:
+                for line in listing.stdout.splitlines():
+                    candidate = line.strip().split()[-1].strip('"') if line.strip() else ""
+                    if candidate.lower().endswith("python.exe") and os.path.isfile(candidate):
+                        candidates.append(candidate)
+        except Exception:
             pass
+    seen = set()
+    for executable in candidates:
+        key = os.path.normcase(os.path.abspath(executable))
+        if key in seen:
+            continue
+        seen.add(key)
+        try:
+            probe = subprocess.run(
+                [executable, "-c",
+                 "import onnxruntime as o; p=set(o.get_available_providers()); "
+                 "print(','.join(sorted(p & {'CUDAExecutionProvider','DmlExecutionProvider','ROCMExecutionProvider'})))"],
+                capture_output=True, text=True, timeout=5,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            if probe.returncode == 0 and probe.stdout.strip():
+                return executable, probe.stdout.strip()
+        except Exception:
+            continue
+    return None
+
+
+def _run_system_gpu(source, model_path, scale, cancel_event, progress_callback,
+                    tile_size, overlap, strength, backend_callback):
+    found = _find_system_gpu_python()
+    if not found:
+        return None
+    executable, _providers = found
+    if getattr(sys, "frozen", False):
+        helper = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / "ai_upscale_external.py"
+    else:
+        helper = Path(__file__).resolve().with_name("ai_upscale_external.py")
+    if not helper.is_file():
+        return None
+
+    rgb = source.convert("RGB")
+    width, height = rgb.size
+    with tempfile.TemporaryDirectory(prefix="recortadora_gpu_") as folder:
+        folder = Path(folder)
+        input_path = folder / "input.rgb"
+        output_path = folder / "output.rgb"
+        progress_path = folder / "progress.jsonl"
+        cancel_path = folder / "cancel"
+        meta_path = folder / "meta.json"
+        input_path.write_bytes(rgb.tobytes())
+        meta_path.write_text(json.dumps({
+            "width": width, "height": height, "scale": scale,
+            "tile_size": tile_size, "overlap": overlap, "strength": strength,
+        }), encoding="utf-8")
+        command = [
+            executable, str(helper), str(model_path), str(input_path),
+            str(output_path), str(progress_path), str(cancel_path), str(meta_path),
+        ]
+        try:
+            process = subprocess.Popen(
+                command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except Exception:
+            return None
+
+        offset = 0
+        backend_reported = False
+        while process.poll() is None:
+            if cancel_event.is_set():
+                try:
+                    cancel_path.touch()
+                    process.wait(timeout=2)
+                except Exception:
+                    process.kill()
+                    process.wait()
+                raise InterruptedError("Mejora cancelada por el usuario.")
+            if progress_path.exists():
+                with progress_path.open("r", encoding="utf-8") as stream:
+                    stream.seek(offset)
+                    new_data = stream.read()
+                    offset = stream.tell()
+                for line in new_data.splitlines():
+                    try:
+                        event = json.loads(line)
+                    except Exception:
+                        continue
+                    if event.get("type") == "backend" and not backend_reported:
+                        backend_callback(f"GPU · {event.get('backend', 'aceleración del sistema')} (sistema)")
+                        backend_reported = True
+                    elif event.get("type") == "progress":
+                        progress_callback(int(event["done"]), int(event["total"]))
+            time.sleep(0.15)
+
+        if progress_path.exists():
+            with progress_path.open("r", encoding="utf-8") as stream:
+                stream.seek(offset)
+                for line in stream:
+                    try:
+                        event = json.loads(line)
+                    except Exception:
+                        continue
+                    if event.get("type") == "backend" and not backend_reported:
+                        backend_callback(f"GPU · {event.get('backend', 'aceleración del sistema')} (sistema)")
+                        backend_reported = True
+                    elif event.get("type") == "progress":
+                        progress_callback(int(event["done"]), int(event["total"]))
+        if process.returncode == 3:
+            raise InterruptedError("Mejora cancelada por el usuario.")
+        if process.returncode != 0 or not output_path.is_file():
+            return None
+        expected = width * scale * height * scale * 3
+        if output_path.stat().st_size != expected:
+            return None
+        return Image.frombytes("RGB", (width * scale, height * scale), output_path.read_bytes())
 
 
 def upscale_image(
@@ -39,13 +162,29 @@ def upscale_image(
 ) -> Image.Image:
     """Use DirectML when available in AUTO mode; always retain a CPU fallback."""
     import numpy as np
-    _register_bundled_nvidia_dlls()
-    import onnxruntime as ort
 
     if scale not in (2, 4):
         raise ValueError("El factor debe ser 2× o 4×.")
     if execution_mode not in ("auto", "cpu"):
         raise ValueError("El modo de ejecución no es válido.")
+
+    if execution_mode == "auto" and backend_callback:
+        backend_callback("Buscando acelerador GPU ya instalado en el sistema…")
+    if execution_mode == "auto":
+        try:
+            external_result = _run_system_gpu(
+                source, model_path, scale, cancel_event, progress_callback,
+                tile_size, overlap, strength, backend_callback or (lambda _name: None),
+            )
+            if external_result is not None:
+                return external_result
+        except InterruptedError:
+            raise
+        except Exception:
+            # An incompatible external runtime must never prevent CPU processing.
+            pass
+
+    import onnxruntime as ort
 
     def make_options():
         options = ort.SessionOptions()
