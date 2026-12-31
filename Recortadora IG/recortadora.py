@@ -90,6 +90,8 @@ class Recortadora:
         self._load_config()
         self._build_ui()
         self._format_controls()
+        for variable in (self.output_format, self.quality, self.png_compress, self.tiff_compress, self.webp_lossless):
+            variable.trace_add("write", lambda *_args: self._save_config())
         self.root.bind("<Control-o>", lambda _e: self.open_image())
         self.root.bind("<Control-s>", lambda _e: self.save_image())
 
@@ -262,9 +264,9 @@ class Recortadora:
         self.estimate.pack(anchor="w", pady=(4, 12))
         ttk.Label(side, text="Todo el proceso se realiza en este equipo.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(8, 0))
 
-        footer = ttk.Frame(outer)
+        footer = ttk.Frame(viewer, style="Panel.TFrame")
         footer.pack(side="bottom", fill="x", pady=(5, 0))
-        ttk.Label(footer, text="Versión 1.01", style="TLabel", font=("Segoe UI", 8)).pack(side="left", anchor="sw")
+        ttk.Label(footer, text="Versión 1.01", style="Panel.TLabel", font=("Segoe UI", 8)).pack(side="left", anchor="sw")
 
     def _folder_row(self, parent, label, var, command):
         row = ttk.Frame(parent, style="Panel.TFrame")
