@@ -8,7 +8,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from PIL import Image, ImageOps, ImageTk
+from PIL import Image, ImageGrab, ImageOps, ImageTk
 
 # Plugins opcionales incluidos en el paquete portable para formatos modernos.
 try:
@@ -98,14 +98,27 @@ class Recortadora:
             data = json.loads(CONFIG.read_text(encoding="utf-8"))
             self.source_dir.set(data.get("source_dir", ""))
             self.output_dir.set(data.get("output_dir", ""))
+            self.output_format.set(data.get("output_format", "JPEG"))
+            self.quality.set(int(data.get("quality", 92)))
+            self.png_compress.set(int(data.get("png_compress", 6)))
+            self.tiff_compress.set(data.get("tiff_compress", "tiff_deflate"))
+            self.webp_lossless.set(bool(data.get("webp_lossless", False)))
         except (OSError, ValueError, TypeError):
             pass
 
     def _save_config(self):
-        CONFIG.write_text(json.dumps({
-            "source_dir": self.source_dir.get(),
-            "output_dir": self.output_dir.get()
-        }, ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            CONFIG.write_text(json.dumps({
+                "source_dir": self.source_dir.get(),
+                "output_dir": self.output_dir.get(),
+                "output_format": self.output_format.get(),
+                "quality": int(self.quality.get()),
+                "png_compress": int(self.png_compress.get()),
+                "tiff_compress": self.tiff_compress.get(),
+                "webp_lossless": bool(self.webp_lossless.get())
+            }, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            pass
 
     def _build_ui(self):
         style = ttk.Style()
@@ -143,6 +156,7 @@ class Recortadora:
         top = ttk.Frame(viewer, style="Panel.TFrame")
         top.pack(fill="x", pady=(0, 8))
         ttk.Button(top, text="Abrir fotografía…", command=self.open_image).pack(side="left")
+        ttk.Button(top, text="Pegar", command=self.paste_image).pack(side="left", padx=(6, 0))
         ttk.Button(top, text="Ajustar a ventana", command=self.fit_image).pack(side="left", padx=8)
         ttk.Label(top, text="Zoom", style="Panel.TLabel").pack(side="left", padx=(16, 5))
         ttk.Scale(top, from_=0.25, to=3.0, variable=self.zoom, command=self._zoom_changed, length=160).pack(side="left")
@@ -248,6 +262,10 @@ class Recortadora:
         self.estimate.pack(anchor="w", pady=(4, 12))
         ttk.Label(side, text="Todo el proceso se realiza en este equipo.", style="Panel.TLabel", wraplength=275).pack(anchor="w", pady=(8, 0))
 
+        footer = ttk.Frame(outer)
+        footer.pack(side="bottom", fill="x", pady=(5, 0))
+        ttk.Label(footer, text="Versión 1.01", style="TLabel", font=("Segoe UI", 8)).pack(side="left", anchor="sw")
+
     def _folder_row(self, parent, label, var, command):
         row = ttk.Frame(parent, style="Panel.TFrame")
         row.pack(fill="x", pady=3)
@@ -328,6 +346,39 @@ class Recortadora:
             self._estimate()
         except Exception as exc:
             messagebox.showerror("No se pudo abrir", f"No se pudo cargar la imagen:\n{exc}")
+
+    def paste_image(self):
+        try:
+            pasted = ImageGrab.grabclipboard()
+            if isinstance(pasted, list):
+                files = [Path(item) for item in pasted if isinstance(item, str)]
+                if not files:
+                    raise ValueError("El portapapeles no contiene una imagen ni archivos de imagen.")
+                with Image.open(files[0]) as source:
+                    im = ImageOps.exif_transpose(source)
+                    im.load()
+                    self.image = im.copy()
+                self.filename.set(files[0].stem)
+            elif isinstance(pasted, Image.Image):
+                im = ImageOps.exif_transpose(pasted)
+                im.load()
+                self.image = im.copy()
+                self.filename.set("Imagen pegada")
+            else:
+                raise ValueError("Copia primero una imagen y vuelve a pulsar «Pegar».")
+            self.image_path = None
+            if not self.source_dir.get():
+                self.source_dir.set(str(Path.home()))
+            if not self.output_dir.get():
+                self.output_dir.set(str(Path.home() / "Resultados"))
+            self.original_size = 0
+            self.info.configure(text=f"Imagen pegada  ·  {self.image.width} × {self.image.height} px")
+            self.zoom.set(1.0)
+            self.selection = None
+            self.root.after(100, self.fit_image)
+            self._estimate()
+        except Exception as exc:
+            messagebox.showinfo("No se pudo pegar", str(exc))
 
     def fit_image(self):
         if self.image is None:
@@ -576,6 +627,9 @@ class Recortadora:
         try:
             _, fmt, data = self._encode()
             if self.edit_original.get():
+                if self.image_path is None:
+                    messagebox.showwarning("No se puede sobrescribir", "La imagen pegada no tiene un archivo original que se pueda sobrescribir. Desmarca «Editar el archivo original» para guardar una copia.")
+                    return
                 original_ext = self.image_path.suffix.lower()
                 compatible = {
                     "JPEG": {".jpg", ".jpeg"},
@@ -601,13 +655,15 @@ class Recortadora:
                 dest.write_bytes(data)
                 message = f"Archivo original actualizado:\n{dest}"
             else:
-                folder = Path(self.output_dir.get().strip()) if self.output_dir.get().strip() else self.image_path.parent / "Resultados"
+                fallback_dir = self.image_path.parent / "Resultados" if self.image_path is not None else Path.home() / "Resultados"
+                folder = Path(self.output_dir.get().strip()) if self.output_dir.get().strip() else fallback_dir
                 folder.mkdir(parents=True, exist_ok=True)
-                base = self.filename.get().strip() or self.image_path.stem
+                fallback_name = self.image_path.stem if self.image_path is not None else "Imagen pegada"
+                base = self.filename.get().strip() or fallback_name
                 base = Path(base).name
                 dest = folder / (base + FORMATS[fmt])
                 index = 2
-                while dest.exists() or dest.resolve() == self.image_path.resolve():
+                while dest.exists() or (self.image_path is not None and dest.resolve() == self.image_path.resolve()):
                     dest = folder / f"{base}_{index}{FORMATS[fmt]}"
                     index += 1
                 dest.write_bytes(data)
