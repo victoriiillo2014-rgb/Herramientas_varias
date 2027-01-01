@@ -20,6 +20,19 @@ def descendant_process_ids(root_pid, process_rows):
     return accepted
 
 
+def window_candidate_score(pid, root_pid, ownerless, title, area, class_name=""):
+    """Prioriza la ventana principal del proceso lanzado sobre splash y ventanas auxiliares."""
+    normalized_title = (title or "").strip().casefold()
+    normalized_class = (class_name or "").strip().casefold()
+    return (
+        int(int(pid) == int(root_pid)),
+        int(bool(ownerless)),
+        int(normalized_title == "cambiador"),
+        int(normalized_class in {"toplevel", "tktoplevel"}),
+        int(area),
+    )
+
+
 class EmbeddedApplicationHost:
     """Lanza una aplicación y reparenta su ventana principal dentro de un HWND contenedor.
 
@@ -133,7 +146,14 @@ class EmbeddedApplicationHost:
                     if area >= 20000:
                         pid = gui.GetWindowThreadProcessId(hwnd)[1]
                         ownerless = not bool(gui.GetWindow(hwnd, con.GW_OWNER))
-                        candidates.append((ownerless, area, pid == self.process.pid, hwnd, title))
+                        try:
+                            class_name = gui.GetClassName(hwnd)
+                        except Exception:
+                            class_name = ""
+                        score = window_candidate_score(
+                            pid, self.process.pid, ownerless, title, area, class_name
+                        )
+                        candidates.append((score, hwnd))
             except Exception:
                 pass
             return True
@@ -141,8 +161,8 @@ class EmbeddedApplicationHost:
         gui.EnumWindows(collect, None)
         if not candidates:
             return None
-        candidates.sort(reverse=True)
-        return candidates[0][3]
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        return candidates[0][1]
 
     def attach(self, hwnd):
         gui, con = self._api()
@@ -160,16 +180,28 @@ class EmbeddedApplicationHost:
 
         style = old_style
         style &= ~(con.WS_POPUP | con.WS_CAPTION | con.WS_THICKFRAME |
-                   con.WS_MINIMIZEBOX | con.WS_MAXIMIZEBOX | con.WS_SYSMENU)
+                   con.WS_MINIMIZEBOX | con.WS_MAXIMIZEBOX | con.WS_SYSMENU |
+                   getattr(con, "WS_MAXIMIZE", 0x01000000) |
+                   getattr(con, "WS_MINIMIZE", 0x20000000))
         style |= con.WS_CHILD | con.WS_VISIBLE | con.WS_CLIPCHILDREN | con.WS_CLIPSIBLINGS
+        exstyle = old_exstyle & ~(
+            getattr(con, "WS_EX_APPWINDOW", 0x00040000) |
+            getattr(con, "WS_EX_TOPMOST", 0x00000008)
+        )
         try:
-            # Ajusta primero el estilo de ventana y después cambia el parent,
-            # que es el orden recomendado para convertir una ventana top-level en hija.
+            # Cambiador 1.87b inicia maximizado y bloquea el redimensionado manual.
+            # Se restaura primero su estado superior y se elimina el estilo de maximización
+            # antes de convertirlo en hija; el propio contenido seguirá ajustándose al panel.
+            gui.ShowWindow(hwnd, con.SW_RESTORE)
             gui.SetWindowLong(hwnd, con.GWL_STYLE, style)
+            gui.SetWindowLong(hwnd, con.GWL_EXSTYLE, exstyle)
             gui.SetParent(hwnd, self.container.winfo_id())
             gui.SetWindowPos(hwnd, 0, 0, 0, max(1, self.container.winfo_width()),
                              max(1, self.container.winfo_height()),
-                             con.SWP_NOZORDER | con.SWP_NOACTIVATE | con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW)
+                             con.SWP_NOZORDER | con.SWP_NOACTIVATE |
+                             con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW)
+            if gui.GetParent(hwnd) != self.container.winfo_id():
+                raise RuntimeError("Windows no confirmó que Cambiador quedara dentro del panel.")
             gui.ShowWindow(hwnd, con.SW_SHOW)
             if self._configure_binding:
                 try:
