@@ -4,7 +4,7 @@ Aplicación independiente para diseñar, probar y exportar tutoriales guiados de
 
 ## Guía de uso
 
-Esta guía explica cómo trabajar con el Generador paso a paso. Está escrita para utilizar la aplicación, no para programarla. Las funciones que dependen de la detección de controles de Windows pueden variar según la versión de Cambiador, la resolución y los permisos del sistema.
+Esta guía explica cómo trabajar con el Generador paso a paso. Está escrita para utilizar la aplicación, no para programarla. Las funciones que dependen de la detección de controles de Windows pueden variar según la aplicación cargada, la resolución y los permisos del sistema.
 
 ### 1. Primer inicio y organización
 
@@ -103,14 +103,14 @@ Pulsa **Vista previa y colocar mensaje…** para ver una simulación con el tít
 
 Importante: esta vista previa es una simulación de colocación, no una captura en directo de Cambiador. Comprueba después el resultado en la prueba guiada, porque el tamaño real de la ventana y la resolución pueden cambiar cómo queda el panel.
 
-### 6. Grabar los clics de Cambiador
+### 6. Grabar los clics de la aplicación cargada
 
 La pestaña **Grabación** permite registrar las acciones que después se pueden asociar a un paso.
 
 1. Carga la aplicación en el espacio de trabajo del Generador (o ábrela por separado) y deja visible la pantalla donde quieres grabar la acción.
 2. Selecciona en el Generador el paso al que pertenece esa acción.
 3. Pulsa **Iniciar grabación**.
-4. Cambia a Cambiador y haz clic en el control que quieres que el tutorial reconozca.
+4. Haz clic en el control de la aplicación alojada que quieres que el tutorial reconozca.
 5. Vuelve al Generador y pulsa **Detener**. Si necesitas hacer una pausa, utiliza **Pausar / reanudar**.
 6. Revisa la lista de eventos grabados. Selecciona el evento correcto y pulsa **Usar evento seleccionado como condición**.
 7. Si no necesitas un evento, selecciónalo y pulsa **Eliminar evento**.
@@ -138,7 +138,7 @@ En **Recursos** puedes incorporar archivos que acompañen al tutorial:
 2. Configura la aplicación a cargar en Ajustes si quieres que el Generador la abra automáticamente.
 3. Pulsa **Probar como usuario**.
 4. Si aparece un aviso de validación, léelo. Corrige los errores; los avisos pueden permitir continuar si confirmas.
-5. Sigue el tutorial como si no supieras utilizar Cambiador.
+5. Sigue el tutorial como si no supieras utilizar la aplicación documentada.
 6. Comprueba que los mensajes se entienden, que no tapan controles y que los pasos avanzan cuando corresponde.
 
 La prueba abre el panel guiado y puede intentar detectar los clics configurados. No bloquea de forma fiable todas las acciones incorrectas ni automatiza Gemini u otras aplicaciones externas. No des por válida una detección solo porque funcione en una prueba: comprueba también los controles y ventanas que se usarán en la situación real.
@@ -153,7 +153,7 @@ Hay dos archivos con objetivos distintos:
 
 Recomendación: conserva siempre el JSON editable y crea un ZIP cuando quieras compartir, archivar o trasladar una versión del tutorial. Después de exportar, puedes importar ese ZIP en otra instalación del Generador para recuperar el proyecto y sus recursos incluidos.
 
-El paquete del tutorial no incluye Cambiador.exe. La ruta de Cambiador es un ajuste local de tu instalación, no un archivo que se distribuya dentro de la entrega.
+El paquete del tutorial no incluye el ejecutable de la aplicación documentada. Su ruta es un ajuste local de tu instalación, no un archivo que se distribuya dentro de la entrega.
 
 ### 10. Un flujo de trabajo recomendado
 
@@ -163,7 +163,7 @@ Para crear un tutorial desde cero, sigue este orden:
 2. Crea un tutorial nuevo y ponle nombre.
 3. Ordena los pasos y redacta sus mensajes.
 4. Ajusta la apariencia y coloca cada tarjeta con la vista previa.
-5. Abre Cambiador y graba las acciones necesarias, paso por paso.
+5. Carga la aplicación y graba las acciones necesarias, paso por paso.
 6. Asocia cada evento al paso correspondiente y configura el avance.
 7. Añade los recursos de ejemplo y decide cuáles irán en el ZIP.
 8. Guarda el proyecto editable.
@@ -187,7 +187,7 @@ Para crear un tutorial desde cero, sigue este orden:
 - Plantilla inicial: bienvenida, selección de BASE, GENERAR y COPIAR.
 - Editor por pestañas: contenido, acciones/avance, apariencia, grabación y recursos.
 - Espacio de trabajo con aplicación Windows alojada a la izquierda, editor a la derecha y herramientas rápidas abajo; paneles redimensionables.
-- Grabación de clics con coordenadas de pantalla y relativas a ventana, ventana activa y, cuando Windows lo permite, Automation ID, nombre, tipo y rectángulo del control.
+- Grabación de clics con coordenadas de pantalla y relativas a ventana, ventana bajo el puntero y, cuando Windows lo permite, Automation ID, nombre, tipo y rectángulo del control.
 - Por privacidad no se almacena texto escrito. La opción de teclas solo registra teclas especiales no imprimibles.
 - Previsualización esquemática con el texto, acción y tipografía reales del paso; la posición se arrastra y se guarda en el proyecto. No es una captura en vivo de Cambiador.
 - Tiempo límite configurable por paso y ramas condicionales.
@@ -198,7 +198,7 @@ Para crear un tutorial desde cero, sigue este orden:
 
 ## Límites conocidos
 
-El alojamiento integrado depende de la compatibilidad Win32 de la aplicación: algunas ventanas auxiliares pueden seguir apareciendo fuera del área principal y ciertos programas no permiten reparentado fiable. La grabación no garantiza que todo control tenga un identificador UI Automation utilizable. Controles personalizados, cambios de resolución, DPI, ventanas superpuestas y elementos que se regeneran pueden requerir recalibración. El panel no bloquea de forma fiable todas las acciones de Cambiador. La prueba no controla Gemini ni aplicaciones externas. No se incluye Cambiador.exe en proyectos ni paquetes.
+El alojamiento integrado depende de la compatibilidad Win32 de la aplicación: algunas ventanas auxiliares pueden seguir apareciendo fuera del área principal y ciertos programas no permiten reparentado fiable. La grabación no garantiza que todo control tenga un identificador UI Automation utilizable. Controles personalizados, cambios de resolución, DPI, ventanas superpuestas y elementos que se regeneran pueden requerir recalibración. El panel no bloquea de forma fiable todas las acciones de la aplicación. La prueba no automatiza programas externos que esta pueda abrir. El ejecutable de la aplicación objetivo no se incluye en proyectos ni paquetes.
 
 ## Ejecutar desde código
 
