@@ -51,13 +51,13 @@ class HighlightOverlay:
         except tk.TclError:pass
 
 class PreviewPlacement:
-    """Previsualización de Cambiador esquemática para colocar el panel sin abrir la app real."""
-    def __init__(self, master, style, on_apply):
-        self.style=style; self.on_apply=on_apply; self.drag=None
+    """Previsualización de Cambiador con el contenido real del paso que se está editando."""
+    def __init__(self, master, style, on_apply, step):
+        self.style=style; self.on_apply=on_apply; self.step=step or {}; self.drag=None
         self.win=tk.Toplevel(master); self.win.title("Vista previa · Colocar mensaje")
         self.win.geometry("1040x690"); self.win.minsize(820,560); self.win.configure(bg="#0d192c")
         ttk.Label(self.win,text="PREVISUALIZACIÓN DE COLOCACIÓN",font=("Segoe UI",13,"bold")).pack(anchor="w",padx=16,pady=(14,4))
-        ttk.Label(self.win,text="Arrastra la tarjeta dentro de la ventana simulada. Esta vista es orientativa; la prueba real se ajusta a la pantalla y a los controles detectados.").pack(anchor="w",padx=16,pady=(0,10))
+        ttk.Label(self.win,text="Esta simulación usa el contenido real del paso. Arrastra la tarjeta y aplica la posición cuando no tape los controles.").pack(anchor="w",padx=16,pady=(0,10))
         self.canvas=tk.Canvas(self.win,bg="#26364b",highlightthickness=0)
         self.canvas.pack(fill="both",expand=True,padx=16,pady=8)
         self.canvas.bind("<Configure>",self.draw)
@@ -87,9 +87,16 @@ class PreviewPlacement:
         x=34+int(px*max(0,cw-card_w));y=75+int(py*max(0,ch-card_h))
         self.card=(x,y,x+card_w,y+card_h)
         self.canvas.create_rectangle(*self.card,fill="#14243d",outline="#73d9ff",width=3,tags=("card",))
-        self.canvas.create_text(x+16,y+18,text="VICKIA · TUTORIAL",anchor="nw",fill="#73d9ff",font=("Segoe UI",9,"bold"),tags=("card",))
-        self.canvas.create_text(x+16,y+52,text="Mensaje de ejemplo\nColoca esta tarjeta donde no tape los controles.",anchor="nw",width=card_w-32,fill="#f0f5fb",font=("Segoe UI",10),tags=("card",))
-        self.canvas.create_text(x+16,y+card_h-24,text="Anterior                         Siguiente",anchor="w",fill="#a9bfdc",font=("Segoe UI",9),tags=("card",))
+        font_size=max(8,min(28,int(self.style.get("font_size",11))))
+        title=str(self.step.get("title") or "Paso del tutorial")
+        message=str(self.step.get("message") or "Aquí aparecerá el mensaje que verá el usuario.")
+        action=str(self.step.get("action") or "Sigue las indicaciones.")
+        self.canvas.create_text(x+16,y+16,text="VICKIA · TUTORIAL",anchor="nw",fill="#73d9ff",font=("Segoe UI",9,"bold"),tags=("card",))
+        self.canvas.create_text(x+16,y+43,text=title,anchor="nw",width=card_w-32,fill="#ffffff",font=("Segoe UI",max(10,font_size+2),"bold"),tags=("card",))
+        self.canvas.create_text(x+16,y+76,text=message,anchor="nw",width=card_w-32,fill="#f0f5fb",font=("Segoe UI",font_size),tags=("card",))
+        footer_y=max(y+card_h-48,y+112)
+        self.canvas.create_text(x+16,footer_y,text="Acción: "+action,anchor="nw",width=card_w-32,fill="#a9bfdc",font=("Segoe UI",max(8,font_size-2)),tags=("card",))
+        self.canvas.create_text(x+16,y+card_h-16,text="Anterior                                      Siguiente",anchor="sw",fill="#a9bfdc",font=("Segoe UI",9),tags=("card",))
     def start_drag(self,event):
         if self.card and self.card[0]<=event.x<=self.card[2] and self.card[1]<=event.y<=self.card[3]:
             self.drag=(event.x-self.card[0],event.y-self.card[1])
@@ -362,7 +369,7 @@ class TutorialGenerator:
             step["style"].update(style)
             self.load_step(self.selected_step)
             self.status_text("Posición de la tarjeta aplicada al paso.")
-        PreviewPlacement(self.root,dict(step.get("style",{})),applied)
+        PreviewPlacement(self.root,dict(step.get("style",{})),applied,step)
     def status_text(self,text): self.status.configure(text=text)
     def require(self):
         if self.project is None:messagebox.showinfo(APP_NAME,"Crea un tutorial nuevo o abre un proyecto primero.");return False
