@@ -62,6 +62,8 @@ class EmbeddedApplicationHost:
         self._configure_binding = None
         self._win32gui = None
         self._win32con = None
+        self._qt_bridge = None
+        self._qt_after_id = None
         self._log_path = self._make_log_path()
 
     @staticmethod
@@ -272,6 +274,76 @@ class EmbeddedApplicationHost:
             )
         return "\n".join(lines)
 
+    def _pump_qt_events(self):
+        self._qt_after_id = None
+        if not self._qt_bridge or not self.hwnd:
+            return
+        try:
+            self._qt_bridge.pump_events()
+            self._qt_after_id = self.container.after(15, self._pump_qt_events)
+        except Exception as exc:
+            self._log(f"QT event pump detenido: {exc!r}")
+
+    def _try_qt_attach(self, hwnd, old_parent, old_style, old_exstyle):
+        """Primera vía: reparentado mediante QWindow.fromWinId()/setParent()."""
+        gui, con = self._api()
+        bridge = None
+        try:
+            from qt_window_bridge import QtForeignWindowBridge
+
+            host_hwnd = int(self.container.winfo_id())
+            bridge = QtForeignWindowBridge(host_hwnd)
+            bridge.attach(int(hwnd))
+
+            style = gui.GetWindowLong(hwnd, con.GWL_STYLE)
+            style &= ~(con.WS_POPUP | con.WS_CAPTION | con.WS_THICKFRAME |
+                       con.WS_MINIMIZEBOX | con.WS_MAXIMIZEBOX | con.WS_SYSMENU |
+                       getattr(con, "WS_MAXIMIZE", 0x01000000) |
+                       getattr(con, "WS_MINIMIZE", 0x20000000))
+            style |= con.WS_CHILD | con.WS_VISIBLE | con.WS_CLIPCHILDREN | con.WS_CLIPSIBLINGS
+            exstyle = gui.GetWindowLong(hwnd, con.GWL_EXSTYLE)
+            exstyle &= ~(getattr(con, "WS_EX_APPWINDOW", 0x00040000) |
+                         getattr(con, "WS_EX_TOPMOST", 0x00000008))
+            gui.SetWindowLong(hwnd, con.GWL_STYLE, style)
+            gui.SetWindowLong(hwnd, con.GWL_EXSTYLE, exstyle)
+            gui.SetWindowPos(
+                hwnd, 0, 0, 0, max(1, self.container.winfo_width()),
+                max(1, self.container.winfo_height()),
+                con.SWP_NOZORDER | con.SWP_NOACTIVATE |
+                con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW
+            )
+            bridge.pump_events()
+            actual_parent = gui.GetParent(hwnd)
+            if actual_parent != host_hwnd:
+                raise RuntimeError(
+                    f"Qt no confirmó el acoplamiento (parent={actual_parent}, panel={host_hwnd})."
+                )
+
+            self._qt_bridge = bridge
+            self._qt_after_id = self.container.after(15, self._pump_qt_events)
+            self._log(f"ATTACH QT correcto hwnd={hwnd} parent={actual_parent} container={host_hwnd}")
+            return True
+        except Exception as exc:
+            self._log(f"ATTACH QT fallido; se probará Win32 clásico: {exc!r}")
+            try:
+                gui.SetParent(hwnd, old_parent or 0)
+                gui.SetWindowLong(hwnd, con.GWL_STYLE, old_style)
+                gui.SetWindowLong(hwnd, con.GWL_EXSTYLE, old_exstyle)
+                gui.SetWindowPos(
+                    hwnd, 0, 0, 0, max(1, self.container.winfo_width()),
+                    max(1, self.container.winfo_height()),
+                    con.SWP_NOZORDER | con.SWP_FRAMECHANGED
+                )
+            except Exception as rollback_error:
+                self._log(f"ROLLBACK QT error={rollback_error!r}")
+            if bridge:
+                try:
+                    bridge.release()
+                except Exception:
+                    pass
+            self._qt_bridge = None
+            return False
+
     def attach(self, hwnd):
         gui, con = self._api()
         if not hwnd or not gui.IsWindow(hwnd):
@@ -291,6 +363,15 @@ class EmbeddedApplicationHost:
         self.hwnd = hwnd
         self._old_parent, self._old_style = old_parent, old_style
         self._old_exstyle, self._old_rect = old_exstyle, old_rect
+
+        if self._try_qt_attach(hwnd, old_parent, old_style, old_exstyle):
+            if self._configure_binding:
+                try:
+                    self.container.unbind("<Configure>", self._configure_binding)
+                except Exception:
+                    pass
+            self._configure_binding = self.container.bind("<Configure>", self._on_resize, add="+")
+            return True
 
         style = old_style
         style &= ~(con.WS_POPUP | con.WS_CAPTION | con.WS_THICKFRAME |
@@ -366,6 +447,12 @@ class EmbeddedApplicationHost:
         if not self.hwnd:
             return
         hwnd = self.hwnd
+        if self._qt_after_id is not None:
+            try:
+                self.container.after_cancel(self._qt_after_id)
+            except Exception:
+                pass
+            self._qt_after_id = None
         try:
             gui, con = self._api()
             if gui.IsWindow(hwnd):
@@ -389,6 +476,12 @@ class EmbeddedApplicationHost:
             pass
         self.hwnd = None
         self._old_parent = self._old_style = self._old_exstyle = self._old_rect = None
+        if self._qt_bridge:
+            try:
+                self._qt_bridge.release()
+            except Exception:
+                pass
+            self._qt_bridge = None
         if self._configure_binding:
             try:
                 self.container.unbind("<Configure>", self._configure_binding)
