@@ -1,0 +1,90 @@
+name: Construir Generador de tutoriales
+
+on:
+  push:
+    branches:
+      - generador-tutoriales
+    paths:
+      - "Generador de tutoriales/**"
+      - ".github/workflows/generador-tutoriales-windows.yml"
+  workflow_dispatch:
+    branches:
+      - generador-tutoriales
+
+concurrency:
+  group: generador-tutoriales-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compilar y empaquetar Generador de tutoriales
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - name: Descargar código de esta rama
+        uses: actions/checkout@v4
+        with:
+          ref: generador-tutoriales
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: "x64"
+
+      - name: Instalar dependencias exclusivas
+        working-directory: "Generador de tutoriales"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Comprobar sintaxis
+        working-directory: "Generador de tutoriales"
+        run: python -m py_compile generador_tutoriales.py
+
+      - name: Compilar aplicación portable
+        working-directory: "Generador de tutoriales"
+        run: >-
+          python -m PyInstaller --noconfirm --clean --onedir
+          --contents-directory Internal --windowed
+          --name "Generador de tutoriales"
+          --collect-all pynput
+          --collect-all pywinauto
+          generador_tutoriales.py
+
+      - name: Verificar paquete
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'Generador de tutoriales/dist/Generador de tutoriales'
+          $exe = Join-Path $root 'Generador de tutoriales.exe'
+          $internal = Join-Path $root 'Internal'
+          if (-not (Test-Path $exe)) { throw 'No se ha generado el EXE del Generador.' }
+          if (-not (Test-Path $internal)) { throw 'No se ha generado Internal.' }
+          if (-not (Get-ChildItem $internal -Recurse -File | Select-Object -First 1)) { throw 'Internal está vacío.' }
+          Write-Host "EXE: $((Get-Item $exe).Length) bytes"
+          Write-Host "Archivos Internal: $((Get-ChildItem $internal -Recurse -File).Count)"
+
+      - name: Crear ZIP portable exclusivo
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = 'Generador de tutoriales/dist/Generador de tutoriales'
+          $folder = 'paquete/Generador de tutoriales'
+          New-Item -ItemType Directory -Force -Path $folder | Out-Null
+          Copy-Item (Join-Path $source 'Generador de tutoriales.exe') "$folder/Generador de tutoriales.exe"
+          Copy-Item (Join-Path $source 'Internal') "$folder/Internal" -Recurse
+          Compress-Archive -Path $folder -DestinationPath 'Generador-de-tutoriales-Windows.zip' -Force
+          if (-not (Test-Path 'Generador-de-tutoriales-Windows.zip')) { throw 'No se ha creado el ZIP portable.' }
+          Write-Host "ZIP: $((Get-Item 'Generador-de-tutoriales-Windows.zip').Length) bytes"
+
+      - name: Publicar ZIP portable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Generador-de-tutoriales-Windows
+          path: Generador-de-tutoriales-Windows.zip
+          if-no-files-found: error
+          retention-days: 14
