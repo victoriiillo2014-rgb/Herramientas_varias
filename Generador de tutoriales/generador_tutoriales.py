@@ -249,7 +249,7 @@ class GuideWindow:
 
 class TutorialGenerator:
     def __init__(self,root):
-        self.root=root;root.title(APP_NAME);root.geometry("1320x860");root.minsize(1080,720);root.configure(bg="#0d192c")
+        self.root=root;root.title(APP_NAME);root.geometry("1600x900");root.minsize(1280,760);root.configure(bg="#0d192c")
         self.config=read_json(CONFIG_PATH,{}) or {}
         self.projects_dir=Path(self.config.get("projects_dir",DEFAULT_PROJECTS)).expanduser()
         self.tests_dir=Path(self.config.get("tests_dir",DEFAULT_TESTS)).expanduser()
@@ -290,6 +290,7 @@ class TutorialGenerator:
         self.host_container.pack(fill="both",expand=True)
         self.host_status=ttk.Label(app_panel,text="Elige una aplicación .exe para cargarla aquí.",style="Panel.TLabel")
         self.host_status.pack(anchor="w",pady=(7,0))
+        ttk.Label(app_panel,text="Puedes ajustar el espacio arrastrando el separador central.",style="Panel.TLabel").pack(anchor="w",pady=(3,0))
         left=ttk.Frame(body,style="Panel.TFrame",padding=12,width=285);left.pack(side="left",fill="y",padx=(0,12));left.pack_propagate(False)
         ttk.Label(left,text="SECUENCIA DEL TUTORIAL",style="Panel.TLabel",font=("Segoe UI",10,"bold")).pack(anchor="w")
         self.steps_list=tk.Listbox(left,bg="#102039",fg="#edf4ff",selectbackground="#176b91",activestyle="none",borderwidth=0,font=("Segoe UI",10))
