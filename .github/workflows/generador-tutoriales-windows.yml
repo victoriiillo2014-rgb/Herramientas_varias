@@ -54,6 +54,7 @@ jobs:
           --contents-directory Internal --windowed
           --name "Generador de tutoriales"
           --collect-all pynput --collect-all pywinauto --collect-all comtypes
+          --collect-all PySide6 --collect-all shiboken6
           --hidden-import win32timezone --hidden-import pythoncom --hidden-import pywintypes
           --hidden-import win32api --hidden-import win32con --hidden-import win32gui
           --hidden-import win32process generador_tutoriales.py
