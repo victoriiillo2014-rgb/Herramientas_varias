@@ -202,7 +202,7 @@ Para crear un tutorial desde cero, sigue este orden:
 
 ## Límites conocidos
 
-El alojamiento integrado depende de la compatibilidad Win32 de la aplicación: algunas ventanas auxiliares pueden seguir apareciendo fuera del área principal y ciertos programas no permiten reparentado fiable. La grabación no garantiza que todo control tenga un identificador UI Automation utilizable. Controles personalizados, cambios de resolución, DPI, ventanas superpuestas y elementos que se regeneran pueden requerir recalibración. El panel no bloquea de forma fiable todas las acciones de la aplicación. La prueba no automatiza programas externos que esta pueda abrir. El ejecutable de la aplicación objetivo no se incluye en proyectos ni paquetes.
+El alojamiento integrado depende de la compatibilidad Win32 de la aplicación: algunas ventanas auxiliares pueden seguir apareciendo fuera del área principal y ciertos programas no permiten reparentado fiable. La vía Qt utiliza ventanas nativas opacas: no se pueden superponer tarjetas del Generador por encima del contenido alojado y el retorno del foco al editor puede depender de la aplicación externa. Si Qt no puede representar o acoplar la ventana, se prueba el mecanismo Win32 clásico. La grabación no garantiza que todo control tenga un identificador UI Automation utilizable. Controles personalizados, cambios de resolución, DPI, ventanas superpuestas y elementos que se regeneran pueden requerir recalibración. El panel no bloquea de forma fiable todas las acciones de la aplicación. La prueba no automatiza programas externos que esta pueda abrir. El ejecutable de la aplicación objetivo no se incluye en proyectos ni paquetes.
 
 ## Ejecutar desde código
 
