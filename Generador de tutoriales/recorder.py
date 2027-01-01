@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import time
+import uuid
 
 
 def foreground_snapshot():
@@ -74,7 +75,7 @@ class InputRecorder:
                 if right > left and bottom > top:
                     relative = {"x": round((x-left)/(right-left), 5), "y": round((y-top)/(bottom-top), 5)}
             event = {
-                "id": f"evento-{int((time.monotonic()-self.started)*1000):09d}",
+                "id": f"evento-{uuid.uuid4().hex[:12]}",
                 "type": "click", "x": x, "y": y, "button": str(button),
                 "t": round(time.monotonic()-self.started, 3),
                 "window": window, "relative_to_window": relative,
