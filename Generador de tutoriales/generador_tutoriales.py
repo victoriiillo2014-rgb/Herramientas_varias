@@ -773,7 +773,7 @@ class TutorialGenerator:
             # la interfaz en un proceso hijo. Sigue buscando mientras quede algún hijo.
             process_tree = host.process_ids() if host.process else set()
             root_alive = bool(host.process and host.process.poll() is None)
-            if self._attach_attempts<60 and (root_alive or len(process_tree)>1):
+            if self._attach_attempts<120 and (root_alive or len(process_tree)>1):
                 self.root.after(250,self._try_attach_application);return
             raise RuntimeError("Windows no ha proporcionado una ventana principal integrable. La aplicación puede usar un lanzador o una ventana especial.")
         except Exception as exc:
