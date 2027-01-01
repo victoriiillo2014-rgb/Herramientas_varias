@@ -772,8 +772,6 @@ class TutorialGenerator:
             self._attach_attempts+=1
             # Algunos ejecutables actúan como lanzadores y terminan tras abrir
             # la interfaz en un proceso hijo. Sigue buscando mientras quede algún hijo.
-            process_tree = host.process_ids() if host.process else set()
-            root_alive = bool(host.process and host.process.poll() is None)
             # Mantiene la búsqueda durante 30 s incluso si el EXE actúa como
             # lanzador de una instancia ya abierta y termina inmediatamente.
             # En ese caso la ventana puede pertenecer a un PID ajeno al árbol
@@ -789,11 +787,16 @@ class TutorialGenerator:
                 "Puede que la aplicación use un proceso auxiliar, una instancia única o privilegios distintos."
             )
             if report:
-                detail += "\\n\\n" + report
+                detail += "\n\n" + report
             raise RuntimeError(detail)
         except Exception as exc:
             self.host_status.configure(text="No se pudo integrar la ventana. Puedes volver a intentarlo.")
-            messagebox.showwarning(APP_NAME,str(exc))
+            detail = str(exc)
+            if host and getattr(host, "last_window_scan", None):
+                report = host.window_scan_report()
+                if report and report not in detail:
+                    detail += "\n\n" + report
+            messagebox.showwarning(APP_NAME,detail)
 
     def close_embedded_application(self):
         if self.embedded_host:
