@@ -210,7 +210,7 @@ class GuideWindow:
             except Exception: self.listener=None
         try:timeout=max(0,int(cond.get("timeout_seconds",0) or 0))
         except (TypeError,ValueError):timeout=0
-        if timeout and step.get("advance") == "al detectar acción":
+        if timeout and cond.get("timeout_action","advance") == "advance" and step.get("advance") == "al detectar acción":
             self.timeout_job=self.master.after(timeout*1000,lambda:self.advance("timeout"))
     def back(self): self.index=max(0,self.index-1);self.render()
     def next(self): self.advance("manual")
@@ -307,7 +307,7 @@ class TutorialGenerator:
         self.field(self.content_tab,"Nombre visible del control (opcional)",self.control_var)
     def build_behavior(self):
         self.advance_var=tk.StringVar(value="manual");self.condition_var=tk.StringVar(value="manual");self.next_var=tk.StringVar()
-        self.auto_id=tk.StringVar();self.locator_name=tk.StringVar();self.control_type=tk.StringVar();self.class_name=tk.StringVar();self.timeout=tk.StringVar(value="0")
+        self.auto_id=tk.StringVar();self.locator_name=tk.StringVar();self.control_type=tk.StringVar();self.class_name=tk.StringVar();self.timeout=tk.StringVar(value="0");self.timeout_action_var=tk.StringVar(value="advance")
         self.combo(self.behavior_tab,"Cómo avanza el tutorial",self.advance_var,("manual","al detectar acción"))
         self.combo(self.behavior_tab,"Condición de finalización",self.condition_var,("manual","clic en control grabado"))
         self.field(self.behavior_tab,"Siguiente paso (ID; vacío = siguiente; 'fin' = terminar)",self.next_var)
@@ -316,6 +316,7 @@ class TutorialGenerator:
         self.field(self.behavior_tab,"Automation ID",self.auto_id);self.field(self.behavior_tab,"Nombre UI Automation",self.locator_name)
         self.field(self.behavior_tab,"Tipo de control",self.control_type);self.field(self.behavior_tab,"Clase de ventana",self.class_name)
         self.field(self.behavior_tab,"Tiempo límite en segundos (0 = sin límite)",self.timeout)
+        self.combo(self.behavior_tab,"Al vencer el tiempo",self.timeout_action_var,("advance","none"))
         ttk.Label(self.behavior_tab,text="Ramas condicionales (JSON: [{\"when\":\"condición\",\"next_step\":\"paso-id\"}])").pack(anchor="w",pady=(10,3))
         self.branches_text=tk.Text(self.behavior_tab,height=4,wrap="word")
         self.branches_text.pack(fill="x")
@@ -429,7 +430,7 @@ class TutorialGenerator:
         c=s.get("condition",{});self.advance_var.set(s.get("advance","manual"));self.condition_var.set("clic en control grabado" if c.get("type")=="recorded_event" else "manual")
         self.next_var.set(s.get("next_step",""));loc=s.get("locator",{})
         self.auto_id.set(loc.get("automation_id",""));self.locator_name.set(loc.get("name",""));self.control_type.set(loc.get("control_type",""));self.class_name.set(loc.get("class_name",""))
-        self.timeout.set(str(c.get("timeout_seconds",0)))
+        self.timeout.set(str(c.get("timeout_seconds",0)));self.timeout_action_var.set(c.get("timeout_action","advance"))
         self.branches_text.delete("1.0","end");self.branches_text.insert("1.0",json.dumps(s.get("branches",[]),ensure_ascii=False,indent=2))
         st=s.get("style",{})
         self.position.set(st.get("position","derecha"));self.x.set(float(st.get("x",.72)));self.y.set(float(st.get("y",.18)))
@@ -444,7 +445,7 @@ class TutorialGenerator:
         s.update({"title":self.title_var.get().strip(),"message":self.message.get("1.0","end-1c"),"action":self.action_var.get().strip(),
         "target_control":self.control_var.get().strip(),"advance":self.advance_var.get(),"next_step":self.next_var.get().strip(),
         "condition":{"type":"recorded_event" if self.condition_var.get()=="clic en control grabado" else "manual",
-        "event_id":s.get("condition",{}).get("event_id",""),"timeout_seconds":timeout},
+        "event_id":s.get("condition",{}).get("event_id",""),"timeout_seconds":timeout,"timeout_action":self.timeout_action_var.get()},
         "branches":self._read_branches(s),
         "locator":{"automation_id":self.auto_id.get().strip(),"name":self.locator_name.get().strip(),"control_type":self.control_type.get().strip(),"class_name":self.class_name.get().strip()},
         "style":{"position":self.position.get(),"x":float(self.x.get()),"y":float(self.y.get()),"width":int(self.width.get()),"height":int(self.height.get()),
