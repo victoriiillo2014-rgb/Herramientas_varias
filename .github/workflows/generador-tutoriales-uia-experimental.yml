@@ -1,0 +1,30 @@
+name: Validar prueba UIA experimental
+
+on:
+  push:
+    branches:
+      - generador-tutoriales-pywinauto-experimental
+    paths:
+      - "Generador de tutoriales/experimental_uia/**"
+      - ".github/workflows/generador-tutoriales-uia-experimental.yml"
+  workflow_dispatch:
+    branches:
+      - generador-tutoriales-pywinauto-experimental
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: generador-tutoriales-pywinauto-experimental
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: "x64"
+      - name: Validar sintaxis del asistente de prueba
+        working-directory: "Generador de tutoriales/experimental_uia"
+        run: python -m py_compile prueba_uia.py
