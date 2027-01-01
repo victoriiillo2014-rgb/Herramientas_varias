@@ -5,6 +5,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from core import CATEGORIES, RESOURCE_EXTENSIONS, atomic_json, export_project, import_project_zip, make_step, new_project, normalize_project, read_json, safe_name, validate_project
 from recorder import InputRecorder, foreground_snapshot, inspect_element_at, event_matches_click
+from window_host import EmbeddedApplicationHost
 
 APP_NAME = "Generador de tutoriales"
 APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
@@ -254,6 +255,7 @@ class TutorialGenerator:
         self.tests_dir=Path(self.config.get("tests_dir",DEFAULT_TESTS)).expanduser()
         self.backups_dir=Path(self.config.get("backups_dir",DEFAULT_BACKUPS)).expanduser()
         self.target_exe=self.config.get("target_exe","");self.project=None;self.project_path=None;self.selected_step=None;self.recorder=None
+        self.embedded_host=None;self.app_path_var=tk.StringVar(value=self.target_exe);self._attach_attempts=0
         self.build_ui();ensure_dirs(self.projects_dir,self.tests_dir,self.backups_dir);self.status_text("Listo. Crea un tutorial o abre uno existente.")
     def build_ui(self):
         s=ttk.Style()
@@ -268,13 +270,26 @@ class TutorialGenerator:
         outer=ttk.Frame(self.root,padding=18);outer.pack(fill="both",expand=True)
         head=ttk.Frame(outer);head.pack(fill="x",pady=(0,12))
         ttk.Label(head,text=APP_NAME,style="Title.TLabel").pack(side="left")
-        ttk.Label(head,text="Editor visual de tutoriales · Aplicación objetivo: Cambiador").pack(side="left",padx=18,pady=(9,0))
+        ttk.Label(head,text="Estudio visual · Carga la aplicación que quieras documentar").pack(side="left",padx=18,pady=(9,0))
         bar=ttk.Frame(outer);bar.pack(fill="x",pady=(0,12))
         for label,cmd,accent in [("Nuevo tutorial",self.new,1),("Abrir proyecto…",self.open_project,0),("Importar ZIP…",self.import_zip,0),("Guardar",self.save,0),("Probar como usuario",self.test,1)]:
             ttk.Button(bar,text=label,command=cmd,style="Accent.TButton" if accent else "TButton").pack(side="left",padx=(0,7))
         ttk.Button(bar,text="Preparar entrega ZIP",command=self.export).pack(side="right",padx=(7,0))
         ttk.Button(bar,text="Ajustes",command=self.settings).pack(side="right",padx=7)
-        body=ttk.Frame(outer);body.pack(fill="both",expand=True)
+        workspace=ttk.Panedwindow(outer,orient="horizontal");workspace.pack(fill="both",expand=True)
+        app_panel=ttk.Frame(workspace,style="Panel.TFrame",padding=10)
+        body=ttk.Frame(workspace)
+        workspace.add(app_panel,weight=5);workspace.add(body,weight=6)
+        ttk.Label(app_panel,text="APLICACIÓN DE TRABAJO",style="Panel.TLabel",font=("Segoe UI",10,"bold")).pack(anchor="w",pady=(0,7))
+        app_tools=ttk.Frame(app_panel,style="Panel.TFrame");app_tools.pack(fill="x",pady=(0,7))
+        ttk.Entry(app_tools,textvariable=self.app_path_var).pack(side="left",fill="x",expand=True)
+        ttk.Button(app_tools,text="Elegir…",command=self.choose_application).pack(side="left",padx=(5,0))
+        ttk.Button(app_tools,text="Abrir dentro",command=self.load_application).pack(side="left",padx=(5,0))
+        ttk.Button(app_tools,text="Cerrar",command=self.close_embedded_application).pack(side="left",padx=(5,0))
+        self.host_container=tk.Frame(app_panel,bg="#081321",bd=1,relief="sunken",highlightthickness=1,highlightbackground="#35506e")
+        self.host_container.pack(fill="both",expand=True)
+        self.host_status=ttk.Label(app_panel,text="Elige una aplicación .exe para cargarla aquí.",style="Panel.TLabel")
+        self.host_status.pack(anchor="w",pady=(7,0))
         left=ttk.Frame(body,style="Panel.TFrame",padding=12,width=285);left.pack(side="left",fill="y",padx=(0,12));left.pack_propagate(False)
         ttk.Label(left,text="SECUENCIA DEL TUTORIAL",style="Panel.TLabel",font=("Segoe UI",10,"bold")).pack(anchor="w")
         self.steps_list=tk.Listbox(left,bg="#102039",fg="#edf4ff",selectbackground="#176b91",activestyle="none",borderwidth=0,font=("Segoe UI",10))
@@ -292,7 +307,11 @@ class TutorialGenerator:
         for tab,label in [(self.content_tab,"Contenido"),(self.behavior_tab,"Acciones y avance"),(self.style_tab,"Apariencia"),(self.events_tab,"Grabación"),(self.resources_tab,"Recursos")]:
             self.tabs.add(tab,text=label)
         self.build_content();self.build_behavior();self.build_style();self.build_events();self.build_resources()
-        self.status=ttk.Label(outer,text="",foreground="#9eb1ce");self.status.pack(anchor="w",pady=(10,0))
+        tools=ttk.Frame(outer);tools.pack(fill="x",pady=(9,0))
+        ttk.Label(tools,text="HERRAMIENTAS RÁPIDAS").pack(side="left",padx=(0,10))
+        for label,cmd in [("● Grabar clics",self.start_recording),("Pausar",self.toggle_recording),("Detener grabación",self.stop_recording),("+ Añadir paso",self.add_step),("Vista previa",self.preview_placement),("Guardar",self.save)]:
+            ttk.Button(tools,text=label,command=cmd).pack(side="left",padx=3)
+        self.status=ttk.Label(outer,text="",foreground="#9eb1ce");self.status.pack(anchor="w",pady=(7,0))
         self.root.protocol("WM_DELETE_WINDOW",self.close_app)
     def field(self,parent,label,var):
         ttk.Label(parent,text=label).pack(anchor="w",pady=(8,3));ttk.Entry(parent,textvariable=var).pack(fill="x")
@@ -593,7 +612,7 @@ class TutorialGenerator:
             row=ttk.Frame(frame);row.pack(fill="x",pady=7);ttk.Label(row,text=label,width=23).pack(side="left")
             ttk.Entry(row,textvariable=vs[key]).pack(side="left",fill="x",expand=True,padx=8)
             ttk.Button(row,text="Elegir…",command=lambda v=vs[key]:v.set(filedialog.askdirectory() or v.get())).pack(side="right")
-        row=ttk.Frame(frame);row.pack(fill="x",pady=7);ttk.Label(row,text="Cambiador.exe",width=23).pack(side="left")
+        row=ttk.Frame(frame);row.pack(fill="x",pady=7);ttk.Label(row,text="Aplicación a cargar (.exe)",width=23).pack(side="left")
         ttk.Entry(row,textvariable=vs["target_exe"]).pack(side="left",fill="x",expand=True,padx=8)
         ttk.Button(row,text="Buscar…",command=lambda:vs["target_exe"].set(filedialog.askopenfilename(filetypes=[("Ejecutable","*.exe")]) or vs["target_exe"].get())).pack(side="right")
         def save_settings():
@@ -603,6 +622,54 @@ class TutorialGenerator:
             if self.project:self.project["target_executable"]=self.target_exe
             win.destroy();self.status_text("Ajustes guardados.")
         ttk.Button(frame,text="Guardar ajustes",command=save_settings).pack(anchor="e",pady=(12,0))
+    def choose_application(self):
+        chosen=filedialog.askopenfilename(title="Elegir aplicación para el tutorial",filetypes=[("Aplicaciones de Windows","*.exe"),("Todos los archivos","*.*")])
+        if chosen:
+            self.app_path_var.set(chosen);self.target_exe=chosen
+            self.status_text(f"Aplicación seleccionada: {Path(chosen).name}")
+
+    def load_application(self):
+        path=self.app_path_var.get().strip()
+        if not path:
+            self.choose_application();path=self.app_path_var.get().strip()
+        if not path:return
+        if os.name!="nt":
+            messagebox.showwarning(APP_NAME,"La carga integrada está disponible en Windows. Puedes seguir editando tutoriales en este equipo.");return
+        self.close_embedded_application()
+        try:
+            self.embedded_host=EmbeddedApplicationHost(self.host_container)
+            self.embedded_host.launch(path)
+            self.target_exe=path;self.app_path_var.set(path);self._attach_attempts=0
+            self.host_status.configure(text=f"Abriendo {Path(path).name}…")
+            self.root.after(500,self._try_attach_application)
+        except Exception as exc:
+            self.embedded_host=None;self.host_status.configure(text="No se pudo cargar la aplicación.")
+            messagebox.showerror(APP_NAME,f"No se pudo abrir la aplicación:\n{exc}")
+
+    def _try_attach_application(self):
+        host=self.embedded_host
+        if not host:return
+        try:
+            hwnd=host.find_main_window()
+            if hwnd:
+                host.attach(hwnd)
+                self.host_status.configure(text=f"Aplicación cargada dentro del Generador: {Path(self.target_exe).name}")
+                self.status_text("Aplicación integrada. Ya puedes trabajar y grabar sus controles desde aquí.")
+                return
+            self._attach_attempts+=1
+            if self._attach_attempts<30 and host.process and host.process.poll() is None:
+                self.root.after(500,self._try_attach_application);return
+            raise RuntimeError("Windows no ha proporcionado una ventana principal integrable. La aplicación puede usar un lanzador o una ventana especial.")
+        except Exception as exc:
+            self.host_status.configure(text="No se pudo integrar la ventana. Puedes volver a intentarlo.")
+            messagebox.showwarning(APP_NAME,str(exc))
+
+    def close_embedded_application(self):
+        if self.embedded_host:
+            self.embedded_host.close(terminate=True);self.embedded_host=None
+        if hasattr(self,"host_status"):
+            self.host_status.configure(text="No hay ninguna aplicación cargada.")
+
     def test(self):
         if not self.require():return
         self.commit_step();errors,warnings=validate_project(self.project)
@@ -629,6 +696,7 @@ class TutorialGenerator:
         except Exception as e:messagebox.showerror(APP_NAME,f"No se pudo exportar:\n{e}")
     def close_app(self):
         if self.recorder:self.stop_recording()
+        self.close_embedded_application()
         self.root.destroy()
 
 if __name__=="__main__":
