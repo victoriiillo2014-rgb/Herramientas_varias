@@ -1,0 +1,76 @@
+name: Crear prueba UIA portable para Windows
+
+on:
+  push:
+    branches:
+      - generador-tutoriales-pywinauto-experimental
+    paths:
+      - "Generador de tutoriales/experimental_uia/**"
+      - ".github/workflows/build-uia-portable.yml"
+  workflow_dispatch:
+    branches:
+      - generador-tutoriales-pywinauto-experimental
+
+permissions:
+  contents: read
+
+jobs:
+  build-portable:
+    runs-on: windows-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+        with:
+          ref: generador-tutoriales-pywinauto-experimental
+
+      - name: Preparar Python de compilación (solo en el servidor)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: "x64"
+
+      - name: Instalar dependencias y PyInstaller
+        working-directory: "Generador de tutoriales/experimental_uia"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-uia-recorder.txt pyinstaller
+
+      - name: Comprobar sintaxis
+        working-directory: "Generador de tutoriales/experimental_uia"
+        run: python -m py_compile prueba_uia.py
+
+      - name: Construir aplicación portable
+        working-directory: "Generador de tutoriales/experimental_uia"
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --windowed --onedir --name Prueba_UIA --collect-all pywinauto_recorder --collect-all comtypes --collect-all pywinauto --hidden-import pywinauto_recorder.recorder --hidden-import pywinauto_recorder.element_observer --hidden-import pywinauto_recorder.player prueba_uia.py
+          if (-not (Test-Path "dist/Prueba_UIA/Prueba_UIA.exe")) { throw "No se ha generado Prueba_UIA.exe" }
+          @'
+          PRUEBA UIA PORTABLE - WINDOWS 64 BITS
+
+          USO
+          1. Descomprime la carpeta completa.
+          2. Haz doble clic en Prueba_UIA.exe.
+          3. Abre Cambiador normalmente.
+          4. En la prueba, pulsa Iniciar grabacion.
+          5. Realiza unos clics en Cambiador.
+          6. Vuelve a la prueba y pulsa Detener y guardar.
+
+          IMPORTANTE
+          - No necesita Python instalado.
+          - No instales ni copies nada dentro de Cambiador.
+          - Mantén la carpeta _internal junto al EXE.
+          - Las grabaciones se guardan en la subcarpeta grabaciones.
+          - Revisa los scripts generados antes de reutilizarlos.
+
+          Esta es una herramienta experimental independiente.
+          '@ | Set-Content -Encoding UTF8 "dist/Prueba_UIA/LEEME.txt"
+          Compress-Archive -Path "dist/Prueba_UIA" -DestinationPath "Prueba_UIA-portable-win64.zip" -Force
+
+      - name: Publicar paquete portable
+        uses: actions/upload-artifact@v4
+        with:
+          name: Prueba-UIA-portable-Windows-x64
+          path: "Generador de tutoriales/experimental_uia/Prueba_UIA-portable-win64.zip"
+          if-no-files-found: error
+          retention-days: 30
