@@ -8,14 +8,16 @@ El Generador actual utiliza `pywinauto` en su línea 0.6.x. La versión actual d
 
 Por eso esta prueba crea su propio entorno virtual. No modifica `requirements.txt`, no cambia el EXE principal y no toca Cambiador, Compositor ni Catalogador.
 
-## Preparación (lo más fácil)
+## Preparación (sin instalar Python)
 
-1. Descarga el ZIP de esta rama y descomprímelo.
-2. Entra en `Generador de tutoriales/experimental_uia`.
-3. Haz doble clic en **`ABRIR_PRUEBA_UIA.bat`**.
-4. La primera vez preparará automáticamente su entorno aislado e instalará la herramienta. Después abrirá la ventana de prueba.
+El paquete portable se publica como artefacto de GitHub Actions con el nombre `Prueba-UIA-portable-Windows-x64`.
 
-Solo necesitas tener Python 3.12 de 64 bits instalado y conexión a Internet la primera vez. En los siguientes usos, basta con volver a hacer doble clic en `ABRIR_PRUEBA_UIA.bat`. No tienes que ejecutar los otros dos BAT; se conservan como opciones manuales.
+1. Descarga `Prueba_UIA-portable-win64.zip` desde la sección **Artifacts** de la ejecución de compilación.
+2. Descomprime el ZIP completo en una carpeta.
+3. Abre la carpeta `Prueba_UIA`.
+4. Haz doble clic en **`Prueba_UIA.exe`**.
+
+No necesitas Python, conexión a Internet ni instalar dependencias en tu ordenador. Mantén la carpeta `_internal` junto al EXE; no muevas el ejecutable fuera de ella. El BAT `ABRIR_PRUEBA_UIA.bat` queda como alternativa para pruebas desde código fuente, pero no lo necesitas para usar el paquete portable.
 
 ## Prueba recomendada
 
