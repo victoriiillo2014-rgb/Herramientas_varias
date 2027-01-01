@@ -53,20 +53,71 @@ class EmbeddedApplicationHost:
         self.process = subprocess.Popen([str(path)], cwd=str(path.parent))
         return self.process.pid
 
+    def process_ids(self):
+        """Devuelve el PID lanzado y sus descendientes directos/indirectos en Windows."""
+        if not self.process:
+            return set()
+        root_pid = int(self.process.pid)
+        if not self.supported():
+            return {root_pid}
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            TH32CS_SNAPPROCESS = 0x00000002
+            INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+
+            class PROCESSENTRY32W(ctypes.Structure):
+                _fields_ = [
+                    ("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                    ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
+                    ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                    ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", wintypes.LONG),
+                    ("dwFlags", wintypes.DWORD), ("szExeFile", wintypes.WCHAR * 260),
+                ]
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+            if snapshot == INVALID_HANDLE_VALUE:
+                return {root_pid}
+            try:
+                entry = PROCESSENTRY32W()
+                entry.dwSize = ctypes.sizeof(entry)
+                rows = []
+                if kernel32.Process32FirstW(snapshot, ctypes.byref(entry)):
+                    while True:
+                        rows.append((int(entry.th32ProcessID), int(entry.th32ParentProcessID)))
+                        if not kernel32.Process32NextW(snapshot, ctypes.byref(entry)):
+                            break
+                accepted = {root_pid}
+                changed = True
+                while changed:
+                    changed = False
+                    for pid, parent in rows:
+                        if parent in accepted and pid not in accepted:
+                            accepted.add(pid)
+                            changed = True
+                return accepted
+            finally:
+                kernel32.CloseHandle(snapshot)
+        except Exception:
+            return {root_pid}
+
     def find_main_window(self):
         if not self.process or self.process.poll() is not None:
             return None
         gui, _ = self._api()
         candidates = []
+        process_ids = self.process_ids()
 
         def collect(hwnd, _):
             try:
-                if gui.IsWindowVisible(hwnd) and gui.GetWindowThreadProcessId(hwnd)[1] == self.process.pid:
+                if gui.IsWindowVisible(hwnd) and gui.GetWindowThreadProcessId(hwnd)[1] in process_ids:
                     title = gui.GetWindowText(hwnd)
                     rect = gui.GetWindowRect(hwnd)
                     area = max(0, rect[2]-rect[0]) * max(0, rect[3]-rect[1])
                     if area > 0:
-                        candidates.append((area, hwnd, title))
+                        pid = gui.GetWindowThreadProcessId(hwnd)[1]\n                    candidates.append((pid != self.process.pid, area, hwnd, title))
             except Exception:
                 pass
             return True
@@ -74,8 +125,7 @@ class EmbeddedApplicationHost:
         gui.EnumWindows(collect, None)
         if not candidates:
             return None
-        candidates.sort(reverse=True)
-        return candidates[0][1]
+        candidates.sort(reverse=True)\n        return candidates[0][2]
 
     def attach(self, hwnd):
         gui, con = self._api()
