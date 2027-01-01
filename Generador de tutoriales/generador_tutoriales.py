@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from core import CATEGORIES, RESOURCE_EXTENSIONS, atomic_json, export_project, import_project_zip, make_step, new_project, normalize_project, read_json, safe_name, validate_project
-from recorder import InputRecorder, foreground_snapshot
+from recorder import InputRecorder, foreground_snapshot, inspect_element_at, event_matches_click
 
 APP_NAME = "Generador de tutoriales"
 APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
@@ -193,14 +193,9 @@ class GuideWindow:
                 def click(px,py,button,pressed):
                     if not pressed:return
                     current=foreground_snapshot()
+                    actual=inspect_element_at(px,py)
                     for candidate in trigger_events:
-                        target=(candidate.get("element") or {}).get("rect")
-                        if not target and candidate.get("x") is not None:
-                            target=(candidate["x"]-18,candidate["y"]-18,candidate["x"]+18,candidate["y"]+18)
-                        if not target or not (target[0]-8<=px<=target[2]+8 and target[1]-8<=py<=target[3]+8):
-                            continue
-                        expected_pid=(candidate.get("window") or {}).get("process_id")
-                        if expected_pid and current.get("process_id") and current.get("process_id")!=expected_pid:
+                        if not event_matches_click(candidate,px,py,current,actual):
                             continue
                         self.master.after(0,lambda selected=candidate["id"]:self.advance("event",selected))
                         break
