@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from core import CATEGORIES, RESOURCE_EXTENSIONS, atomic_json, export_project, import_project_zip, make_step, new_project, normalize_project, read_json, safe_name, validate_project
-from recorder import InputRecorder, foreground_snapshot, inspect_element_at, event_matches_click
+from recorder import InputRecorder, foreground_snapshot, window_snapshot_at, inspect_element_at, event_matches_click
 from window_host import EmbeddedApplicationHost
 
 APP_NAME = "Generador de tutoriales"
@@ -200,8 +200,8 @@ class GuideWindow:
                 from pynput import mouse
                 def click(px,py,button,pressed):
                     if not pressed:return
-                    current=foreground_snapshot()
                     actual=inspect_element_at(px,py)
+                    current=window_snapshot_at(px,py,actual)
                     for candidate in trigger_events:
                         if not event_matches_click(candidate,px,py,current,actual):
                             continue
