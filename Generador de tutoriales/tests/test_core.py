@@ -5,7 +5,7 @@ import zipfile
 from pathlib import Path
 
 from recorder import event_matches_click
-from window_host import descendant_process_ids
+from window_host import descendant_process_ids, window_candidate_score
 
 from core import (
     export_project, import_project_zip, make_step, new_project,
@@ -20,6 +20,23 @@ class ProcessTreeTests(unittest.TestCase):
 
     def test_keeps_root_when_it_has_no_descendants(self):
         self.assertEqual(descendant_process_ids(100, [(200, 999)]), {100})
+
+
+class WindowSelectionTests(unittest.TestCase):
+    def test_cambiador_main_window_beats_larger_owned_splash(self):
+        main = window_candidate_score(120, 120, True, "Cambiador", 900_000, "TkTopLevel")
+        splash = window_candidate_score(120, 120, False, "Cambiador", 1_200_000, "TkTopLevel")
+        self.assertGreater(main, splash)
+
+    def test_root_process_main_window_beats_child_auxiliary_window(self):
+        main = window_candidate_score(120, 120, True, "Cambiador", 500_000, "TkTopLevel")
+        child = window_candidate_score(240, 120, True, "Ventana auxiliar", 1_500_000, "TkTopLevel")
+        self.assertGreater(main, child)
+
+    def test_exact_cambiador_title_breaks_same_process_tie(self):
+        main = window_candidate_score(120, 120, True, "Cambiador", 300_000, "TkTopLevel")
+        other = window_candidate_score(120, 120, True, "Ventana", 900_000, "TkTopLevel")
+        self.assertGreater(main, other)
 
 
 class ProjectCoreTests(unittest.TestCase):
