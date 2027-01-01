@@ -32,6 +32,7 @@ def window_candidate_score(pid, root_pid, ownerless, title, area, class_name="")
     return (
         int(bool(ownerless)),
         int(not looks_like_startup),
+        int(bool(normalized_title)),
         int(int(pid) == int(root_pid)),
         int(normalized_class not in {"tooltips_class32", "#32770"}),
         int(area),
