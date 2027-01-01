@@ -137,6 +137,10 @@ def validate_project(data):
         target = step.get("next_step", "").strip()
         if target and target not in valid_ids and target.lower() not in {"fin", "end"}:
             errors.append(f"El paso {index} apunta a un siguiente paso inexistente: {target}.")
+        for branch in step.get("branches", []):
+            destination = str(branch.get("next_step", "")).strip()
+            if destination and destination not in valid_ids and destination.lower() not in {"fin", "end"}:
+                errors.append(f"Una rama del paso {index} apunta a un destino inexistente: {destination}.")
         condition = step.get("condition", {})
         if condition.get("type") == "recorded_event" and not condition.get("event_id"):
             warnings.append(f"El paso {index} espera un evento grabado, pero no tiene evento asociado.")
@@ -225,7 +229,7 @@ def import_project_zip(source: Path, destination_root: Path):
         for member in members:
             if member.is_dir() or not member.filename.startswith("recursos/"):
                 continue
-            rel = PurePosixPath(member.filename)
+            rel = PurePosixPath(member.filename.replace("\\", "/"))
             target = folder.joinpath(*rel.parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             with archive.open(member) as src, target.open("wb") as dst:
