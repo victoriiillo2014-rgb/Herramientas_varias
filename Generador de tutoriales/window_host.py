@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
+from datetime import datetime
 from pathlib import Path
 
 
@@ -60,6 +62,27 @@ class EmbeddedApplicationHost:
         self._configure_binding = None
         self._win32gui = None
         self._win32con = None
+        self._log_path = self._make_log_path()
+
+    @staticmethod
+    def _make_log_path():
+        """Guarda el diagnóstico junto al Generador portable, sin tocar la app objetivo."""
+        try:
+            base = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+            folder = base / "Configuracion" / "logs"
+            folder.mkdir(parents=True, exist_ok=True)
+            return folder / "embedding.log"
+        except Exception:
+            return None
+
+    def _log(self, message):
+        try:
+            if self._log_path:
+                stamp = datetime.now().astimezone().isoformat(timespec="milliseconds")
+                with self._log_path.open("a", encoding="utf-8") as stream:
+                    stream.write(f"[{stamp}] {message}\\n")
+        except Exception:
+            pass
 
     @staticmethod
     def supported():
@@ -88,8 +111,10 @@ class EmbeddedApplicationHost:
             raise RuntimeError("Ya hay una aplicación abierta en el espacio de trabajo.")
         self.executable_path = os.path.normcase(os.path.abspath(str(path)))
         self.last_window_scan = []
+        self._log(f"LANZAMIENTO exe={self.executable_path}")
         self.process = subprocess.Popen([str(path)], cwd=str(path.parent))
         self._known_process_ids = {int(self.process.pid)}
+        self._log(f"PROCESO raíz_pid={self.process.pid}")
         return self.process.pid
 
     def process_ids(self):
@@ -231,6 +256,7 @@ class EmbeddedApplicationHost:
             {key: value for key, value in item.items() if key not in {"score", "hwnd"}}
             for item in candidates
         ]
+        self._log(f"BÚSQUEDA root_pid={self.process.pid} pids={sorted(process_ids)} candidatos={self.last_window_scan!r}")
         return candidates[0]["hwnd"] if candidates else None
 
     def window_scan_report(self):
@@ -256,6 +282,12 @@ class EmbeddedApplicationHost:
         old_style = gui.GetWindowLong(hwnd, con.GWL_STYLE)
         old_exstyle = gui.GetWindowLong(hwnd, con.GWL_EXSTYLE)
         old_rect = gui.GetWindowRect(hwnd)
+        self._log(
+            f"ATTACH inicio hwnd={hwnd} pid={gui.GetWindowThreadProcessId(hwnd)[1]} "
+            f"container_hwnd={self.container.winfo_id()} "
+            f"container_size={self.container.winfo_width()}x{self.container.winfo_height()} "
+            f"parent_anterior={old_parent} style={old_style:#x} exstyle={old_exstyle:#x} rect={old_rect}"
+        )
         self.hwnd = hwnd
         self._old_parent, self._old_style = old_parent, old_style
         self._old_exstyle, self._old_rect = old_exstyle, old_rect
@@ -277,7 +309,8 @@ class EmbeddedApplicationHost:
             gui.ShowWindow(hwnd, con.SW_RESTORE)
             gui.SetWindowLong(hwnd, con.GWL_STYLE, style)
             gui.SetWindowLong(hwnd, con.GWL_EXSTYLE, exstyle)
-            gui.SetParent(hwnd, self.container.winfo_id())
+            previous_parent = gui.SetParent(hwnd, self.container.winfo_id())
+            self._log(f"SetParent retorno_parent_anterior={previous_parent} parent_actual={gui.GetParent(hwnd)}")
             gui.SetWindowPos(hwnd, 0, 0, 0, max(1, self.container.winfo_width()),
                              max(1, self.container.winfo_height()),
                              con.SWP_NOZORDER | con.SWP_NOACTIVATE |
@@ -285,6 +318,7 @@ class EmbeddedApplicationHost:
             if gui.GetParent(hwnd) != self.container.winfo_id():
                 raise RuntimeError("Windows no confirmó que Cambiador quedara dentro del panel.")
             gui.ShowWindow(hwnd, con.SW_SHOW)
+            self._log(f"ATTACH correcto hwnd={hwnd} parent={gui.GetParent(hwnd)} rect={gui.GetWindowRect(hwnd)}")
             if self._configure_binding:
                 try:
                     self.container.unbind("<Configure>", self._configure_binding)
@@ -293,6 +327,7 @@ class EmbeddedApplicationHost:
             self._configure_binding = self.container.bind("<Configure>", self._on_resize, add="+")
             return True
         except Exception as exc:
+            self._log(f"ATTACH ERROR hwnd={hwnd} error={exc!r}")
             # Si cualquier operación Win32 falla, devuelve la ventana a su estado previo.
             for operation in (
                 lambda: gui.SetParent(hwnd, old_parent or 0),
@@ -362,6 +397,7 @@ class EmbeddedApplicationHost:
             self._configure_binding = None
 
     def close(self, terminate=True):
+        self._log(f"CIERRE solicitado terminate={terminate} root_pid={getattr(self.process, 'pid', None)}")
         self.detach()
         process = self.process
         if not process:
