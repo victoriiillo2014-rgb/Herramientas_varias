@@ -1,6 +1,6 @@
 import unittest
 
-from window_host import descendant_process_ids, same_install_directory, window_candidate_score
+from window_host import descendant_process_ids, same_install_directory, window_candidate_score, window_process_match
 
 
 class ProcessTreeTests(unittest.TestCase):
@@ -11,6 +11,21 @@ class ProcessTreeTests(unittest.TestCase):
     def test_keeps_known_processes_when_parent_has_exited(self):
         rows = [(300, 1), (400, 300)]
         self.assertEqual(descendant_process_ids({100, 300}, rows), {100, 300, 400})
+
+
+class WindowProcessMatchTests(unittest.TestCase):
+    def test_pid_tree_is_primary_match(self):
+        self.assertTrue(window_process_match(300, {100, 300}, False, False, None, 1000))
+
+    def test_exact_executable_path_matches_existing_single_instance(self):
+        self.assertTrue(window_process_match(900, {100}, True, False, 10, 1000))
+
+    def test_new_helper_in_same_installation_matches_only_after_launch(self):
+        self.assertTrue(window_process_match(900, {100}, False, True, 1001, 1000))
+        self.assertFalse(window_process_match(900, {100}, False, True, 900, 1000))
+
+    def test_unrelated_new_window_is_rejected(self):
+        self.assertFalse(window_process_match(900, {100}, False, False, 1001, 1000))
 
 
 class WindowCandidateTests(unittest.TestCase):
