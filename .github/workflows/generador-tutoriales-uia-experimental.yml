@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  syntax:
+  syntax-and-install:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +25,14 @@ jobs:
         with:
           python-version: "3.12"
           architecture: "x64"
-      - name: Validar sintaxis del asistente de prueba
+      - name: Validar sintaxis
         working-directory: "Generador de tutoriales/experimental_uia"
         run: python -m py_compile prueba_uia.py
+      - name: Instalar en entorno virtual aislado y comprobar importación
+        working-directory: "Generador de tutoriales/experimental_uia"
+        shell: pwsh
+        run: |
+          python -m venv .uia-recorder-venv
+          .\.uia-recorder-venv\Scripts\python.exe -m pip install --upgrade pip
+          .\.uia-recorder-venv\Scripts\python.exe -m pip install -r requirements-uia-recorder.txt
+          .\.uia-recorder-venv\Scripts\python.exe -c "from pywinauto_recorder import Recorder; print('Pywinauto Recorder importado correctamente:', Recorder)"
