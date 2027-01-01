@@ -22,6 +22,42 @@ def foreground_snapshot():
     return result
 
 
+def window_snapshot_at(x, y, element=None):
+    """Identifica la ventana/proceso que está realmente bajo el puntero, incluso si está alojado."""
+    if os.name != "nt":
+        return foreground_snapshot()
+    try:
+        import win32gui
+        import win32process
+        hwnd = win32gui.WindowFromPoint((int(x), int(y)))
+        if not hwnd:
+            return foreground_snapshot()
+        pid = int(win32process.GetWindowThreadProcessId(hwnd)[1])
+        root = hwnd
+        parent = win32gui.GetParent(root)
+        while parent:
+            parent_pid = int(win32process.GetWindowThreadProcessId(parent)[1])
+            if parent_pid != pid:
+                break
+            root = parent
+            parent = win32gui.GetParent(root)
+        rect = win32gui.GetWindowRect(root)
+        return {
+            "title": win32gui.GetWindowText(root),
+            "hwnd": int(root),
+            "process_id": pid,
+            "rect": list(rect),
+        }
+    except Exception:
+        # UI Automation también conoce el PID del elemento cuando el HWND no se expone.
+        if element and element.get("process_id"):
+            result = foreground_snapshot()
+            result["process_id"] = int(element["process_id"])
+            result["rect"] = element.get("rect") or result.get("rect")
+            return result
+        return foreground_snapshot()
+
+
 def inspect_element_at(x, y):
     """Mejor esfuerzo: propiedades UI Automation del control bajo el cursor."""
     if os.name != "nt":
@@ -111,7 +147,8 @@ class InputRecorder:
             if not self.active or self.paused or not pressed:
                 return
             x, y = int(x), int(y)
-            window = foreground_snapshot()
+            element = inspect_element_at(x, y)
+            window = window_snapshot_at(x, y, element)
             rect = window.get("rect")
             relative = None
             if rect:
@@ -123,7 +160,7 @@ class InputRecorder:
                 "type": "click", "x": x, "y": y, "button": str(button),
                 "t": round(time.monotonic()-self.started, 3),
                 "window": window, "relative_to_window": relative,
-                "element": inspect_element_at(x, y)
+                "element": element
             }
             self.callback(event)
 
