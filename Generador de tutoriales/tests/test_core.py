@@ -92,6 +92,26 @@ class ProjectCoreTests(unittest.TestCase):
         _, warnings = validate_project(project)
         self.assertFalse(any("no tiene ningún evento ni tiempo límite" in warning for warning in warnings))
 
+    def test_timeout_can_be_configured_to_wait_without_advancing(self):
+        project = new_project("Tiempo sin avance")
+        step = project["steps"][0]
+        step["advance"] = "al detectar acción"
+        step["condition"] = {"type": "manual", "event_id": "", "timeout_seconds": 5, "timeout_action": "esperar"}
+        _, warnings = validate_project(project)
+        self.assertTrue(any("esperar sin avanzar" in warning for warning in warnings))
+
+    def test_rejects_unknown_timeout_action(self):
+        project = new_project("Acción inválida")
+        project["steps"][0]["condition"]["timeout_action"] = "saltar"
+        errors, _ = validate_project(project)
+        self.assertTrue(any("acción de tiempo límite no reconocida" in error for error in errors))
+
+    def test_legacy_projects_receive_default_timeout_action(self):
+        project = new_project("Proyecto anterior")
+        project["steps"][0]["condition"].pop("timeout_action", None)
+        normalized = normalize_project(project)
+        self.assertEqual(normalized["steps"][0]["condition"]["timeout_action"], "avanzar")
+
 
 class EventMatchingTests(unittest.TestCase):
     def test_prefers_automation_id_even_if_control_moves(self):
