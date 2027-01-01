@@ -49,7 +49,9 @@ class EmbeddedApplicationHost:
     def __init__(self, container):
         self.container = container
         self.process = None
+        self.executable_path = None
         self._known_process_ids = set()
+        self.last_window_scan = []
         self.hwnd = None
         self._old_parent = None
         self._old_style = None
@@ -84,6 +86,8 @@ class EmbeddedApplicationHost:
             raise FileNotFoundError("Selecciona un archivo .exe válido.")
         if self.process and self.process.poll() is None:
             raise RuntimeError("Ya hay una aplicación abierta en el espacio de trabajo.")
+        self.executable_path = os.path.normcase(os.path.abspath(str(path)))
+        self.last_window_scan = []
         self.process = subprocess.Popen([str(path)], cwd=str(path.parent))
         self._known_process_ids = {int(self.process.pid)}
         return self.process.pid
@@ -145,39 +149,102 @@ class EmbeddedApplicationHost:
             self._known_process_ids = known
             return known
 
+    @staticmethod
+    def _process_image_path(pid):
+        """Obtiene la ruta del ejecutable de un proceso, incluso si es otra instancia."""
+        if os.name != "nt":
+            return ""
+        import ctypes
+        from ctypes import wintypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+            ctypes.POINTER(wintypes.DWORD)
+        ]
+        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+        if not handle:
+            return ""
+        try:
+            capacity = wintypes.DWORD(32768)
+            buffer = ctypes.create_unicode_buffer(capacity.value)
+            if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(capacity)):
+                return ""
+            return os.path.normcase(os.path.abspath(buffer.value))
+        finally:
+            kernel32.CloseHandle(handle)
+
     def find_main_window(self):
         if not self.process:
             return None
         gui, con = self._api()
         candidates = []
         process_ids = self.process_ids()
+        target_path = self.executable_path or ""
 
         def collect(hwnd, _):
             try:
-                if gui.IsWindowVisible(hwnd) and gui.GetWindowThreadProcessId(hwnd)[1] in process_ids:
-                    title = gui.GetWindowText(hwnd)
-                    rect = gui.GetWindowRect(hwnd)
-                    area = max(0, rect[2]-rect[0]) * max(0, rect[3]-rect[1])
-                    if area >= 20000:
-                        pid = gui.GetWindowThreadProcessId(hwnd)[1]
-                        ownerless = not bool(gui.GetWindow(hwnd, con.GW_OWNER))
-                        try:
-                            class_name = gui.GetClassName(hwnd)
-                        except Exception:
-                            class_name = ""
-                        score = window_candidate_score(
-                            pid, self.process.pid, ownerless, title, area, class_name
-                        )
-                        candidates.append((score, hwnd))
+                if not gui.IsWindowVisible(hwnd):
+                    return True
+                _thread_id, pid = gui.GetWindowThreadProcessId(hwnd)
+                pid = int(pid)
+                image_path = ""
+                belongs_to_tree = pid in process_ids
+                if not belongs_to_tree and target_path:
+                    image_path = self._process_image_path(pid)
+                same_executable = bool(image_path and image_path == target_path)
+                if not (belongs_to_tree or same_executable):
+                    return True
+
+                title = gui.GetWindowText(hwnd)
+                rect = gui.GetWindowRect(hwnd)
+                width, height = max(0, rect[2] - rect[0]), max(0, rect[3] - rect[1])
+                area = width * height
+                if area < 20000:
+                    return True
+                ownerless = not bool(gui.GetWindow(hwnd, con.GW_OWNER))
+                try:
+                    class_name = gui.GetClassName(hwnd)
+                except Exception:
+                    class_name = ""
+                score = window_candidate_score(
+                    pid, self.process.pid, ownerless, title, area, class_name
+                )
+                candidates.append({
+                    "score": score, "hwnd": hwnd, "pid": pid, "title": title,
+                    "class": class_name, "rect": rect, "path": image_path,
+                    "same_executable": same_executable,
+                })
             except Exception:
                 pass
             return True
 
         gui.EnumWindows(collect, None)
-        if not candidates:
-            return None
-        candidates.sort(key=lambda item: item[0], reverse=True)
-        return candidates[0][1]
+        candidates.sort(key=lambda item: item["score"], reverse=True)
+        self.last_window_scan = [
+            {key: value for key, value in item.items() if key not in {"score", "hwnd"}}
+            for item in candidates
+        ]
+        return candidates[0]["hwnd"] if candidates else None
+
+    def window_scan_report(self):
+        """Resumen legible para diagnosticar por qué no se pudo alojar una ventana."""
+        if not self.last_window_scan:
+            return "No se detectaron ventanas visibles del proceso iniciado ni de otra instancia del mismo ejecutable."
+        lines = ["Ventanas detectadas:"]
+        for item in self.last_window_scan[:8]:
+            title = item["title"] or "(sin título)"
+            lines.append(
+                f'PID {item["pid"]} · {item["class"] or "clase desconocida"} · '
+                f'"{title}" · {item["rect"]}'
+            )
+        return "\n".join(lines)
 
     def attach(self, hwnd):
         gui, con = self._api()
@@ -302,6 +369,8 @@ class EmbeddedApplicationHost:
         descendants = self.process_ids() - {int(process.pid)} if terminate else set()
         self.process = None
         self._known_process_ids.clear()
+        self.executable_path = None
+        self.last_window_scan = []
         if not terminate:
             return
 
