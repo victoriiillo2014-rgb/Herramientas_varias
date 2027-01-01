@@ -1,6 +1,6 @@
 # Generador de tutoriales VickIA
 
-Aplicación independiente para diseñar, probar y exportar tutoriales guiados de **Cambiador**. No depende del Launcher VickIA y no modifica Cambiador.
+Aplicación independiente para diseñar, probar y exportar tutoriales guiados de aplicaciones Windows. El Generador ofrece un espacio de trabajo propio donde puede alojar la ventana de la aplicación que quieras documentar. No depende del Launcher VickIA ni modifica el ejecutable de la aplicación cargada.
 
 ## Guía de uso
 
@@ -15,9 +15,29 @@ En **Ajustes** puedes elegir:
 - **Carpeta de proyectos:** dónde guardar los proyectos editables.
 - **Carpeta de pruebas:** dónde mantener fotografías y otros archivos de ejemplo.
 - **Copias de seguridad:** dónde guardar las copias que crea el Generador al guardar.
-- **Cambiador.exe:** ruta de la aplicación que se abrirá al pulsar «Probar como usuario». Es opcional; si no se configura, la prueba puede abrir el panel sin iniciar Cambiador.
+- **Aplicación a cargar (.exe):** ruta del ejecutable que quieres utilizar en el espacio de trabajo y, si procede, abrir durante la prueba. Puedes cambiarla desde el botón **Elegir…** de la propia ventana principal.
 
 Pulsa **Guardar ajustes** para conservar estas rutas. Es recomendable configurar las carpetas antes de empezar a crear tutoriales.
+
+### Espacio de trabajo: cargar la aplicación dentro del Generador
+
+La ventana principal está organizada como un estudio de trabajo con tres zonas:
+
+- **Zona principal izquierda:** aquí se aloja la ventana real de la aplicación que elijas, por ejemplo Cambiador.
+- **Zona derecha:** contiene la secuencia del tutorial y el editor de cada paso.
+- **Franja inferior:** reúne accesos rápidos para grabar, pausar, detener, añadir pasos, abrir la vista previa y guardar.
+
+Para cargar una aplicación:
+
+1. Pulsa **Elegir…** en la zona «Aplicación de trabajo».
+2. Selecciona el archivo ejecutable `.exe` que quieras documentar.
+3. Pulsa **Abrir dentro**.
+4. Espera a que aparezca su ventana dentro del área principal.
+5. Trabaja con esa aplicación normalmente. Puedes redimensionar las zonas arrastrando el separador entre ellas.
+
+El botón **Cerrar** cierra la aplicación que el Generador abrió en ese espacio. La aplicación conserva su propio ejecutable y sus archivos: el Generador no copia ni modifica su programa.
+
+**Compatibilidad:** el alojamiento utiliza funciones de ventanas de Windows. Funciona mejor con aplicaciones de escritorio Win32 tradicionales. Algunos programas con lanzadores, varias ventanas principales, permisos elevados, ventanas especiales o cuadros de diálogo propios pueden no integrarse completamente; en esos casos el Generador mostrará un aviso y podrás abrir la aplicación por separado para continuar grabando. Los cuadros de diálogo auxiliares pueden aparecer como ventanas independientes. No se debe ejecutar el Generador y la aplicación objetivo con niveles de permisos distintos.
 
 ### 2. Crear el primer tutorial
 
@@ -92,7 +112,7 @@ Importante: esta vista previa es una simulación de colocación, no una captura 
 
 La pestaña **Grabación** permite registrar las acciones que después se pueden asociar a un paso.
 
-1. Abre Cambiador y deja visible la pantalla donde quieres grabar la acción.
+1. Carga la aplicación en el espacio de trabajo del Generador (o ábrela por separado) y deja visible la pantalla donde quieres grabar la acción.
 2. Selecciona en el Generador el paso al que pertenece esa acción.
 3. Pulsa **Iniciar grabación**.
 4. Cambia a Cambiador y haz clic en el control que quieres que el tutorial reconozca.
@@ -120,7 +140,7 @@ En **Recursos** puedes incorporar archivos que acompañen al tutorial:
 ### 8. Probar el tutorial como usuario
 
 1. Guarda primero el proyecto.
-2. Configura la ruta de Cambiador.exe en Ajustes si quieres que el Generador lo abra automáticamente.
+2. Configura la aplicación a cargar en Ajustes si quieres que el Generador la abra automáticamente.
 3. Pulsa **Probar como usuario**.
 4. Si aparece un aviso de validación, léelo. Corrige los errores; los avisos pueden permitir continuar si confirmas.
 5. Sigue el tutorial como si no supieras utilizar Cambiador.
@@ -164,12 +184,14 @@ Para crear un tutorial desde cero, sigue este orden:
 - `generador_tutoriales.py`: interfaz gráfica y editor visual.
 - `core.py`: modelo de proyecto, validación, importación/exportación segura y manifiesto.
 - `recorder.py`: grabación de eventos y lectura opcional de controles UI Automation.
+- `window_host.py`: lanzamiento y alojamiento de ventanas de aplicaciones Windows dentro del área principal.
 - `Configuracion/`, `Proyectos/`, `Carpeta de pruebas/`, `Copias de seguridad/`, `Diseños/` y `Modelos_Prompts/`: datos y recursos propios.
 
 ## Funciones de esta base
 
 - Plantilla inicial: bienvenida, selección de BASE, GENERAR y COPIAR.
 - Editor por pestañas: contenido, acciones/avance, apariencia, grabación y recursos.
+- Espacio de trabajo con aplicación Windows alojada a la izquierda, editor a la derecha y herramientas rápidas abajo; paneles redimensionables.
 - Grabación de clics con coordenadas de pantalla y relativas a ventana, ventana activa y, cuando Windows lo permite, Automation ID, nombre, tipo y rectángulo del control.
 - Por privacidad no se almacena texto escrito. La opción de teclas solo registra teclas especiales no imprimibles.
 - Previsualización esquemática con el texto, acción y tipografía reales del paso; la posición se arrastra y se guarda en el proyecto. No es una captura en vivo de Cambiador.
@@ -181,7 +203,7 @@ Para crear un tutorial desde cero, sigue este orden:
 
 ## Límites conocidos
 
-La grabación no garantiza que todo control tenga un identificador UI Automation utilizable. Controles personalizados, cambios de resolución, DPI, ventanas superpuestas y elementos que se regeneran pueden requerir recalibración. El panel no bloquea de forma fiable todas las acciones de Cambiador. La prueba no controla Gemini ni aplicaciones externas. No se incluye Cambiador.exe en proyectos ni paquetes.
+El alojamiento integrado depende de la compatibilidad Win32 de la aplicación: algunas ventanas auxiliares pueden seguir apareciendo fuera del área principal y ciertos programas no permiten reparentado fiable. La grabación no garantiza que todo control tenga un identificador UI Automation utilizable. Controles personalizados, cambios de resolución, DPI, ventanas superpuestas y elementos que se regeneran pueden requerir recalibración. El panel no bloquea de forma fiable todas las acciones de Cambiador. La prueba no controla Gemini ni aplicaciones externas. No se incluye Cambiador.exe en proyectos ni paquetes.
 
 ## Ejecutar desde código
 
