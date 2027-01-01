@@ -204,9 +204,9 @@ class EmbeddedApplicationHost:
             getattr(con, "WS_EX_TOPMOST", 0x00000008)
         )
         try:
-            # Cambiador 1.87b inicia maximizado y bloquea el redimensionado manual.
-            # Se restaura primero su estado superior y se elimina el estilo de maximización
-            # antes de convertirlo en hija; el propio contenido seguirá ajustándose al panel.
+            # Se restaura primero el estado maximizado/minimizado y se eliminan
+            # los estilos de ventana superior antes de convertirla en hija.
+            # El contenido se ajustará después al tamaño disponible del panel.
             gui.ShowWindow(hwnd, con.SW_RESTORE)
             gui.SetWindowLong(hwnd, con.GWL_STYLE, style)
             gui.SetWindowLong(hwnd, con.GWL_EXSTYLE, exstyle)
