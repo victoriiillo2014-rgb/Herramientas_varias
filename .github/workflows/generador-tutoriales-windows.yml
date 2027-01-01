@@ -42,6 +42,7 @@ jobs:
         working-directory: "Generador de tutoriales"
         run: |
           python -m py_compile generador_tutoriales.py core.py recorder.py window_host.py
+          python -c "from window_host import EmbeddedApplicationHost; assert EmbeddedApplicationHost.supported(); print('Alojamiento Win32 disponible')"
           python -c "from core import new_project, validate_project, normalize_project; p=normalize_project(new_project()); e,w=validate_project(p); assert not e, e; print('Modelo correcto:', len(p['steps']), 'pasos')"
           python -m unittest discover -s tests -v
       - name: Compilar aplicación portable
