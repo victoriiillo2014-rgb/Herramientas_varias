@@ -29,7 +29,8 @@ def run_runtime_check() -> int:
     if os.name == "nt":
         for module in (
             "win32api", "win32con", "win32gui", "win32process",
-            "pythoncom", "pywinauto", "pynput.mouse", "pynput.keyboard",
+            "pythoncom", "pywintypes", "pywinauto", "pywinauto.controls.uiawrapper",
+            "comtypes", "comtypes.client", "pynput.mouse", "pynput.keyboard",
         ):
             check(f"Dependencia Windows: {module}", lambda name=module: check_import(name))
     else:
