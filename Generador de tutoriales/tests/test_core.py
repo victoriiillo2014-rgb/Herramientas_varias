@@ -15,7 +15,7 @@ from core import (
 
 class ProcessTreeTests(unittest.TestCase):
     def test_collects_direct_and_indirect_descendants(self):
-        rows = [(200, 100), (300, 200), (400, 100), (900, 800)]
+        rows = [(300, 200), (200, 100), (400, 100), (900, 800)]
         self.assertEqual(descendant_process_ids(100, rows), {100, 200, 300, 400})
 
     def test_keeps_root_when_it_has_no_descendants(self):
