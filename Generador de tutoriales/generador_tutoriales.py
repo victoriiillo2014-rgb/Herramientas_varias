@@ -610,8 +610,14 @@ class TutorialGenerator:
             self.status_text("Grabando clics. El texto escrito nunca se registra.")
         except Exception as e:self.recorder=None;messagebox.showerror(APP_NAME,str(e))
     def record_event(self,e):
-        if self.recorder and self.project and self.selected_step is not None:
-            self.project["steps"][self.selected_step].setdefault("events",[]).append(e);self.refresh_events()
+        if not (self.recorder and self.project and self.selected_step is not None):return
+        # En el espacio integrado, ignora los clics sobre los paneles del propio Generador.
+        if self.embedded_host and self.embedded_host.process:
+            expected_pid=self.embedded_host.process.pid
+            window_pid=(e.get("window") or {}).get("process_id")
+            element_pid=(e.get("element") or {}).get("process_id")
+            if expected_pid not in (window_pid,element_pid):return
+        self.project["steps"][self.selected_step].setdefault("events",[]).append(e);self.refresh_events()
     def toggle_recording(self):
         if not self.recorder:return
         if self.recorder.paused:self.recorder.resume();self.status_text("Grabación reanudada.")
