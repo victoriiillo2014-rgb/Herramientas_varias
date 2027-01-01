@@ -12,14 +12,19 @@ def run_runtime_check() -> int:
     failures = []
     checks = []
 
+    def report(message):
+        # En el EXE --windowed de Windows stdout puede no existir.
+        if sys.stdout is not None:
+            print(message)
+
     def check(label, operation):
         try:
             operation()
             checks.append(label)
-            print(f"[OK] {label}")
+            report(f"[OK] {label}")
         except Exception as exc:
             failures.append((label, str(exc)))
-            print(f"[ERROR] {label}: {exc}")
+            report(f"[ERROR] {label}: {exc}")
 
     def check_import(module_name):
         importlib.import_module(module_name)
@@ -46,6 +51,6 @@ def run_runtime_check() -> int:
 
     check("Carpeta portable con permisos de escritura", check_writable_data_folder)
 
-    print(f"Comprobaciones correctas: {len(checks)}")
-    print(f"Comprobaciones fallidas: {len(failures)}")
+    report(f"Comprobaciones correctas: {len(checks)}")
+    report(f"Comprobaciones fallidas: {len(failures)}")
     return 1 if failures else 0
