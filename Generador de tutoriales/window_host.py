@@ -125,7 +125,8 @@ class EmbeddedApplicationHost:
                     rect = gui.GetWindowRect(hwnd)
                     area = max(0, rect[2]-rect[0]) * max(0, rect[3]-rect[1])
                     if area > 0:
-                        pid = gui.GetWindowThreadProcessId(hwnd)[1]\n                    candidates.append((pid == self.process.pid, area, hwnd, title))
+                        pid = gui.GetWindowThreadProcessId(hwnd)[1]
+                        candidates.append((pid == self.process.pid, area, hwnd, title))
             except Exception:
                 pass
             return True
@@ -133,7 +134,8 @@ class EmbeddedApplicationHost:
         gui.EnumWindows(collect, None)
         if not candidates:
             return None
-        candidates.sort(reverse=True)\n        return candidates[0][2]
+        candidates.sort(reverse=True)
+        return candidates[0][2]
 
     def attach(self, hwnd):
         gui, con = self._api()
