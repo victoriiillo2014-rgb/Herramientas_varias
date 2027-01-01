@@ -2,30 +2,189 @@
 
 Aplicación independiente para diseñar, probar y exportar tutoriales guiados de **Cambiador**. No depende del Launcher VickIA y no modifica Cambiador.
 
-## Estructura
+## Guía de uso
+
+Esta guía explica cómo trabajar con el Generador paso a paso. Está escrita para utilizar la aplicación, no para programarla. Las funciones que dependen de la detección de controles de Windows pueden variar según la versión de Cambiador, la resolución y los permisos del sistema.
+
+### 1. Primer inicio y organización
+
+Al abrir el Generador encontrarás la ventana principal. Desde ella puedes crear o abrir un tutorial, importar una entrega ZIP, guardar, probar el recorrido, entrar en Ajustes y preparar un ZIP para entregar.
+
+En **Ajustes** puedes elegir:
+
+- **Carpeta de proyectos:** dónde guardar los proyectos editables.
+- **Carpeta de pruebas:** dónde mantener fotografías y otros archivos de ejemplo.
+- **Copias de seguridad:** dónde guardar las copias que crea el Generador al guardar.
+- **Cambiador.exe:** ruta de la aplicación que se abrirá al pulsar «Probar como usuario». Es opcional; si no se configura, la prueba puede abrir el panel sin iniciar Cambiador.
+
+Pulsa **Guardar ajustes** para conservar estas rutas. Es recomendable configurar las carpetas antes de empezar a crear tutoriales.
+
+### 2. Crear el primer tutorial
+
+1. Pulsa **Nuevo tutorial**.
+2. Escribe un nombre reconocible, por ejemplo, «Primera creación en Cambiador».
+3. El Generador crea una plantilla inicial con cuatro pasos: bienvenida, seleccionar la foto BASE, GENERAR y COPIAR.
+4. Selecciona cada paso en la lista de la izquierda para editarlo.
+
+La lista de la izquierda es el orden del recorrido. Usa **+ Paso** para añadir uno, **Eliminar** para quitar el seleccionado y las flechas **↑ / ↓** para cambiar su posición. Al cambiar de paso, el editor guarda los campos del paso anterior en el proyecto en memoria.
+
+### 3. Escribir el contenido de cada paso
+
+En la pestaña **Contenido** encontrarás:
+
+- **Nombre interno del paso:** título que identifica el paso en la lista del editor.
+- **Mensaje exacto que verá el usuario:** texto que aparecerá en el panel del tutorial.
+- **Qué debe hacer el usuario:** instrucción breve sobre la acción esperada.
+- **Nombre visible del control (opcional):** nombre descriptivo del botón o elemento al que se refiere el paso.
+
+Consejo: escribe mensajes cortos y concretos. Por ejemplo:
+
+- Título: «Seleccionar la foto BASE».
+- Mensaje: «Selecciona la fotografía de la persona que quieres utilizar como BASE».
+- Acción: «Pulsa el selector de persona y elige una fotografía».
+
+El mensaje explica; el campo de acción resume lo que debe hacer el usuario.
+
+### 4. Decidir cómo avanza el tutorial
+
+En **Acciones y avance** puedes configurar el comportamiento del paso:
+
+- **Cómo avanza el tutorial – manual:** la persona avanza con la navegación del panel del tutorial.
+- **Cómo avanza el tutorial – al detectar acción:** el Generador intenta avanzar al detectar la acción grabada que se haya asociado.
+- **Condición de finalización:** puede ser manual o un clic en un control grabado.
+- **Siguiente paso:** déjalo vacío para continuar con el siguiente paso de la lista; escribe el ID de otro paso para saltar a él; escribe `fin` para terminar el recorrido.
+- **Tiempo límite:** indica los segundos que deben transcurrir. Usa `0` para no establecer límite.
+- **Al vencer el tiempo:** elige `avanzar` para continuar automáticamente o `esperar` para que el tutorial no avance por el temporizador.
+
+La detección automática requiere asociar un evento grabado. Si eliges avance automático sin evento ni un tiempo límite que avance, el validador mostrará un aviso. No configures avance automático hasta haber grabado y asociado la acción que quieres detectar.
+
+#### Ramas condicionales (uso avanzado)
+
+El cuadro de ramas acepta una lista JSON. Cada elemento contiene una condición `when` y un destino `next_step`. Las condiciones previstas son `timeout`, `event:<id>` y `default`. El destino debe ser el ID de un paso existente o `fin`.
+
+Ejemplo de estructura:
+
+```json
+[
+  {"when": "timeout", "next_step": "paso-004"},
+  {"when": "default", "next_step": "fin"}
+]
+```
+
+Los identificadores reales de los pasos deben existir en el proyecto. Si no necesitas bifurcaciones, deja este cuadro vacío. No es necesario usar JSON para crear un tutorial lineal normal.
+
+### 5. Ajustar el aspecto y la posición del mensaje
+
+En **Apariencia** puedes configurar:
+
+- Posición inicial: izquierda, derecha, arriba, abajo, centro o libre.
+- Posición horizontal y vertical.
+- Anchura, altura y tamaño de letra.
+- Resaltado rectangular o circular.
+- Oscurecimiento del resto de la pantalla.
+- Flecha hacia el control resaltado.
+
+Pulsa **Vista previa y colocar mensaje…** para ver una simulación con el título, mensaje y acción del paso seleccionado. Arrastra la tarjeta hasta una posición cómoda y pulsa **Aplicar posición**. La posición se guarda en el estilo de ese paso.
+
+Importante: esta vista previa es una simulación de colocación, no una captura en directo de Cambiador. Comprueba después el resultado en la prueba guiada, porque el tamaño real de la ventana y la resolución pueden cambiar cómo queda el panel.
+
+### 6. Grabar los clics de Cambiador
+
+La pestaña **Grabación** permite registrar las acciones que después se pueden asociar a un paso.
+
+1. Abre Cambiador y deja visible la pantalla donde quieres grabar la acción.
+2. Selecciona en el Generador el paso al que pertenece esa acción.
+3. Pulsa **Iniciar grabación**.
+4. Cambia a Cambiador y haz clic en el control que quieres que el tutorial reconozca.
+5. Vuelve al Generador y pulsa **Detener**. Si necesitas hacer una pausa, utiliza **Pausar / reanudar**.
+6. Revisa la lista de eventos grabados. Selecciona el evento correcto y pulsa **Usar evento seleccionado como condición**.
+7. Si no necesitas un evento, selecciónalo y pulsa **Eliminar evento**.
+
+Cuando Windows lo permite, se guarda información adicional del control, como Automation ID, nombre, tipo y clase, además de la ventana y las coordenadas. El Generador no almacena el texto que escribes. La opción de teclas especiales solo registra teclas no imprimibles; déjala desactivada si no la necesitas.
+
+La detección no es infalible: algunos controles personalizados no exponen información de accesibilidad y los cambios de tamaño, escala, resolución o posición pueden exigir volver a grabar la acción. Haz clic únicamente en los controles que quieras incluir en el tutorial mientras la grabación esté activa.
+
+### 7. Añadir fotografías y otros recursos
+
+En **Recursos** puedes incorporar archivos que acompañen al tutorial:
+
+1. Pulsa **Añadir fotografías / archivos…**.
+2. Selecciona los archivos que quieras utilizar como material de ejemplo.
+3. Revisa su categoría y nombre en la lista.
+4. Usa **Incluir / excluir del ZIP** para decidir si cada archivo viajará dentro de la entrega.
+5. Usa **Quitar del proyecto** para retirar un recurso de la lista.
+6. Haz doble clic en un recurso para abrirlo.
+
+**Abrir carpeta de pruebas** permite acceder directamente a la carpeta configurada para los archivos de ejemplo. Organiza ahí tus fotografías por categorías si te resulta útil. Comprueba la columna **En ZIP** antes de exportar: solo los recursos marcados para inclusión se incorporarán al paquete.
+
+### 8. Probar el tutorial como usuario
+
+1. Guarda primero el proyecto.
+2. Configura la ruta de Cambiador.exe en Ajustes si quieres que el Generador lo abra automáticamente.
+3. Pulsa **Probar como usuario**.
+4. Si aparece un aviso de validación, léelo. Corrige los errores; los avisos pueden permitir continuar si confirmas.
+5. Sigue el tutorial como si no supieras utilizar Cambiador.
+6. Comprueba que los mensajes se entienden, que no tapan controles y que los pasos avanzan cuando corresponde.
+
+La prueba abre el panel guiado y puede intentar detectar los clics configurados. No bloquea de forma fiable todas las acciones incorrectas ni automatiza Gemini u otras aplicaciones externas. No des por válida una detección solo porque funcione en una prueba: comprueba también los controles y ventanas que se usarán en la situación real.
+
+### 9. Guardar, exportar e importar
+
+Hay dos archivos con objetivos distintos:
+
+- **Guardar:** crea o actualiza el proyecto editable en formato JSON. Es el archivo que debes conservar para seguir modificando el tutorial.
+- **Preparar entrega ZIP:** genera un paquete con el tutorial, su manifiesto y los recursos que hayas marcado para incluir. El proyecto editable original no se modifica.
+- **Importar ZIP…:** incorpora una entrega ZIP al espacio de proyectos para poder abrirla y continuar trabajando con ella.
+
+Recomendación: conserva siempre el JSON editable y crea un ZIP cuando quieras compartir, archivar o trasladar una versión del tutorial. Después de exportar, puedes importar ese ZIP en otra instalación del Generador para recuperar el proyecto y sus recursos incluidos.
+
+El paquete del tutorial no incluye Cambiador.exe. La ruta de Cambiador es un ajuste local de tu instalación, no un archivo que se distribuya dentro de la entrega.
+
+### 10. Un flujo de trabajo recomendado
+
+Para crear un tutorial desde cero, sigue este orden:
+
+1. Configura las carpetas en Ajustes.
+2. Crea un tutorial nuevo y ponle nombre.
+3. Ordena los pasos y redacta sus mensajes.
+4. Ajusta la apariencia y coloca cada tarjeta con la vista previa.
+5. Abre Cambiador y graba las acciones necesarias, paso por paso.
+6. Asocia cada evento al paso correspondiente y configura el avance.
+7. Añade los recursos de ejemplo y decide cuáles irán en el ZIP.
+8. Guarda el proyecto editable.
+9. Ejecuta **Probar como usuario** y corrige lo que no resulte claro.
+10. Vuelve a guardar y prepara la entrega ZIP.
+
+**Consejo final:** empieza con un tutorial lineal y avance manual. Cuando el recorrido y los mensajes estén claros, añade grabaciones, tiempos límite y ramas solo donde aporten una mejora real.
+
+---
+
+## Estructura de la aplicación
+
 - `generador_tutoriales.py`: interfaz gráfica y editor visual.
 - `core.py`: modelo de proyecto, validación, importación/exportación segura y manifiesto.
 - `recorder.py`: grabación de eventos y lectura opcional de controles UI Automation.
 - `Configuracion/`, `Proyectos/`, `Carpeta de pruebas/`, `Copias de seguridad/`, `Diseños/` y `Modelos_Prompts/`: datos y recursos propios.
 
 ## Funciones de esta base
+
 - Plantilla inicial: bienvenida, selección de BASE, GENERAR y COPIAR.
 - Editor por pestañas: contenido, acciones/avance, apariencia, grabación y recursos.
 - Grabación de clics con coordenadas de pantalla y relativas a ventana, ventana activa y, cuando Windows lo permite, Automation ID, nombre, tipo y rectángulo del control.
 - Por privacidad no se almacena texto escrito. La opción de teclas solo registra teclas especiales no imprimibles.
-- Posición, tamaño y tipografía del panel; previsualización esquemática de Cambiador con tarjeta arrastrable y guardado de posición.
-- Flecha orientativa desde el panel hasta el control resaltado.
-- Tiempo límite configurable por paso: al vencer puede avanzar automáticamente o quedarse esperando; las ramas pueden responder a `timeout`, `event:<id>` y `default`, con destino por ID o `fin`.
 - Previsualización esquemática con el texto, acción y tipografía reales del paso; la posición se arrastra y se guarda en el proyecto. No es una captura en vivo de Cambiador.
+- Tiempo límite configurable por paso y ramas condicionales.
 - Resaltado de zona grabada y oscurecimiento opcional durante la prueba.
 - Avance manual o por clic en controles grabados; validación de combinaciones de avance y avisos cuando una configuración automática carece de disparador.
 - Recursos múltiples, categorías e inclusión selectiva en ZIP.
 - Importación segura de ZIP, manifiesto con hashes SHA-256 y copias de seguridad automáticas.
 
-## Límites deliberados
+## Límites conocidos
+
 La grabación no garantiza que todo control tenga un identificador UI Automation utilizable. Controles personalizados, cambios de resolución, DPI, ventanas superpuestas y elementos que se regeneran pueden requerir recalibración. El panel no bloquea de forma fiable todas las acciones de Cambiador. La prueba no controla Gemini ni aplicaciones externas. No se incluye Cambiador.exe en proyectos ni paquetes.
 
 ## Ejecutar desde código
+
 ```powershell
 py -m pip install -r requirements.txt
 py generador_tutoriales.py
