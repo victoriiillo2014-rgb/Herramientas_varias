@@ -26,6 +26,18 @@ def descendant_process_ids(root_pid, process_rows):
     return accepted
 
 
+def same_install_directory(path, target_path):
+    """Reconoce procesos auxiliares de la misma instalación, incluso si ya estaban abiertos."""
+    if not path or not target_path:
+        return False
+    try:
+        root = os.path.normcase(os.path.realpath(os.path.dirname(target_path)))
+        candidate = os.path.normcase(os.path.realpath(path))
+        return os.path.commonpath([root, candidate]) == root
+    except (OSError, ValueError):
+        return False
+
+
 def window_candidate_score(pid, root_pid, ownerless, title, area, class_name=""):
     """Puntúa ventanas de forma independiente de la aplicación y su versión."""
     normalized_title = (title or "").strip().casefold()
@@ -243,6 +255,7 @@ class EmbeddedApplicationHost:
             except (OSError, ValueError):
                 return os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(target_path))
 
+
         def process_details(pid):
             image_path = ""
             created = None
@@ -294,6 +307,7 @@ class EmbeddedApplicationHost:
                 image_path, created, image_name = process_details(pid)
                 belongs_to_tree = pid in process_ids
                 same_path = same_file(image_path)
+                same_install = same_install_directory(image_path, target_path)
                 same_name = (image_name or os.path.basename(image_path)).casefold() == target_name
                 # Algunos lanzadores crean un segundo proceso no descendiente. Se acepta
                 # el mismo nombre de ejecutable solo si el proceso nació después del clic.
@@ -302,7 +316,7 @@ class EmbeddedApplicationHost:
                 # Último recurso controlado: ventana top-level nueva, visible y
                 # de tamaño real aparecida después de pulsar «Abrir dentro».
                 # No se consideran ventanas que ya existían antes del lanzamiento.
-                matches = belongs_to_tree or same_path or launched_peer or new_window
+                matches = belongs_to_tree or same_path or same_install or launched_peer or new_window
                 try:
                     owner = int(gui.GetWindow(hwnd, con.GW_OWNER) or 0)
                 except Exception:
@@ -312,7 +326,7 @@ class EmbeddedApplicationHost:
                     "title": title, "class": class_name, "rect": rect,
                     "area": area, "path": image_path, "image_name": image_name,
                     "created": created, "tree": belongs_to_tree,
-                    "same_path": same_path, "same_name": same_name,
+                    "same_path": same_path, "same_install": same_install, "same_name": same_name,
                     "launched_peer": launched_peer, "new_window": new_window, "owner": owner,
                 }
                 if visible:
@@ -323,7 +337,7 @@ class EmbeddedApplicationHost:
                         "title": title, "class": class_name, "area": area,
                         "path": image_path, "image_name": image_name,
                         "created": created, "tree": belongs_to_tree,
-                        "same_path": same_path, "same_name": same_name,
+                        "same_path": same_path, "same_install": same_install, "same_name": same_name,
                         "launched_peer": launched_peer, "new_window": new_window,
                         "reason": ("oculta" if not visible else
                                    "área pequeña" if area < 20000 else
@@ -333,7 +347,7 @@ class EmbeddedApplicationHost:
                 # Una ventana nueva por sí sola es un último recurso: si hay una
                 # ventana ligada al árbol, ruta o nombre del EXE lanzado, siempre
                 # debe ganar frente a una ventana ajena que apareciera a la vez.
-                strong_match = bool(belongs_to_tree or same_path or launched_peer)
+                strong_match = bool(belongs_to_tree or same_path or same_install or launched_peer)
                 score = (
                     int(strong_match),
                     *window_candidate_score(
@@ -343,7 +357,7 @@ class EmbeddedApplicationHost:
                 candidates.append({
                     "score": score, **row,
                     "strong_match": strong_match,
-                    "same_executable": same_path or launched_peer,
+                    "same_executable": same_path or same_install or launched_peer,
                 })
             except Exception as exc:
                 self._log(f"ENUM ventana hwnd={hwnd} error={exc!r}")
