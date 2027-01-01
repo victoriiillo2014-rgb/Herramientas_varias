@@ -5,11 +5,21 @@ import zipfile
 from pathlib import Path
 
 from recorder import event_matches_click
+from window_host import descendant_process_ids
 
 from core import (
     export_project, import_project_zip, make_step, new_project,
     normalize_project, safe_resource_path, validate_project
 )
+
+
+class ProcessTreeTests(unittest.TestCase):
+    def test_collects_direct_and_indirect_descendants(self):
+        rows = [(200, 100), (300, 200), (400, 100), (900, 800)]
+        self.assertEqual(descendant_process_ids(100, rows), {100, 200, 300, 400})
+
+    def test_keeps_root_when_it_has_no_descendants(self):
+        self.assertEqual(descendant_process_ids(100, [(200, 999)]), {100})
 
 
 class ProjectCoreTests(unittest.TestCase):
