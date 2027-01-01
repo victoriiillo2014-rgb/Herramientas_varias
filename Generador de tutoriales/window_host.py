@@ -80,7 +80,7 @@ class EmbeddedApplicationHost:
             if self._log_path:
                 stamp = datetime.now().astimezone().isoformat(timespec="milliseconds")
                 with self._log_path.open("a", encoding="utf-8") as stream:
-                    stream.write(f"[{stamp}] {message}\\n")
+                    stream.write(f"[{stamp}] {message}\n")
         except Exception:
             pass
 
