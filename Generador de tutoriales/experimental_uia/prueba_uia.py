@@ -3,7 +3,6 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from pathlib import Path
-import threading
 import time
 
 
@@ -65,7 +64,9 @@ class UiaRecorderTest:
             self.status.set("Inicializando el inspector y el grabador…")
             self.root.update_idletasks()
             self.recorder = Recorder()
-            # Recorder crea su hilo de observación al construirse.
+            self.recorder.output_folder = str(self.output_dir)
+            self.recorder.daemon = True
+            self.recorder.start()
             time.sleep(0.8)
             self.recorder.start_recording()
             self.recording = True
@@ -94,7 +95,6 @@ class UiaRecorderTest:
         self.root.update_idletasks()
         try:
             self.output_dir.mkdir(parents=True, exist_ok=True)
-            self.recorder.output_folder = str(self.output_dir)
             generated = self.recorder.stop_recording()
             if generated:
                 source = Path(generated)
