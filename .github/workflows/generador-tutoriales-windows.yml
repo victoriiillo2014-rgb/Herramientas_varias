@@ -53,8 +53,10 @@ jobs:
           python -m PyInstaller --noconfirm --clean --onedir
           --contents-directory Internal --windowed
           --name "Generador de tutoriales"
-          --collect-all pynput --collect-all pywinauto
-          --hidden-import win32timezone generador_tutoriales.py
+          --collect-all pynput --collect-all pywinauto --collect-all comtypes
+          --hidden-import win32timezone --hidden-import pythoncom --hidden-import pywintypes
+          --hidden-import win32api --hidden-import win32con --hidden-import win32gui
+          --hidden-import win32process generador_tutoriales.py
       - name: Verificar paquete
         shell: pwsh
         run: |
@@ -65,8 +67,11 @@ jobs:
           if (-not (Test-Path $exe)) { throw 'No se ha generado el EXE del Generador.' }
           if (-not (Test-Path $internal)) { throw 'No se ha generado Internal.' }
           if (-not (Get-ChildItem $internal -Recurse -File | Select-Object -First 1)) { throw 'Internal está vacío.' }
-          & $exe --self-check
-          if ($LASTEXITCODE -ne 0) { throw 'La comprobación autónoma del EXE ha fallado.' }
+          # Los EXE PyInstaller --windowed usan subsistema GUI: invocarlos con &
+          # no garantiza que PowerShell actualice LASTEXITCODE. Start-Process
+          # espera al proceso y expone su código de salida real.
+          $check = Start-Process -FilePath $exe -ArgumentList '--self-check' -Wait -PassThru
+          if ($check.ExitCode -ne 0) { throw "La comprobación autónoma del EXE ha fallado (código $($check.ExitCode))." }
           Write-Host "EXE: $((Get-Item $exe).Length) bytes"
           Write-Host "Internal files: $((Get-ChildItem $internal -Recurse -File).Count)"
       - name: Crear ZIP portable exclusivo
