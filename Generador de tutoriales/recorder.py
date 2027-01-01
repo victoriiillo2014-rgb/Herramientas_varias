@@ -60,14 +60,14 @@ def event_matches_click(candidate, x, y, current_window=None, current_element=No
     actual_selectors = {key: str(actual.get(key) or "").strip() for key in selectors}
 
     # Automation ID es el identificador más estable. Si existe, debe coincidir.
-    if expected_selectors.get("automation_id"):
-        if actual_selectors.get("automation_id") == expected_selectors["automation_id"]:
-            return True
-    # Si hay nombre/tipo/clase, exigimos coincidencia de los datos disponibles
-    # para evitar aceptar otro control cercano con un rectángulo parecido.
+    if expected_selectors.get("automation_id") and actual_selectors.get("automation_id"):
+        return actual_selectors["automation_id"] == expected_selectors["automation_id"]
+    # Si no hay Automation ID, compara nombre/tipo/clase cuando el control real
+    # expone esos datos; una discrepancia explícita no debe aprobarse por cercanía.
     secondary = [key for key in ("name", "control_type", "class_name") if expected_selectors.get(key)]
-    if secondary and all(actual_selectors.get(key) == expected_selectors[key] for key in secondary):
-        return True
+    comparable = [key for key in secondary if actual_selectors.get(key)]
+    if comparable:
+        return all(actual_selectors[key] == expected_selectors[key] for key in comparable) and len(comparable) == len(secondary)
 
     # Fallback geométrico: rectángulo UIA grabado o punto relativo a la ventana.
     rect = expected.get("rect")
