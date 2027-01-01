@@ -48,7 +48,7 @@ def make_step(number: int, title: str, message: str, action: str):
         "target_control": "",
         "locator": {"automation_id": "", "name": "", "control_type": "", "class_name": ""},
         "advance": "manual",
-        "condition": {"type": "manual", "event_id": "", "timeout_seconds": 0},
+        "condition": {"type": "manual", "event_id": "", "timeout_seconds": 0, "timeout_action": "avanzar"},
         "next_step": "",
         "branches": [],
         "style": {
@@ -110,6 +110,7 @@ def normalize_project(data):
         step["condition"].setdefault("type", "manual")
         step["condition"].setdefault("event_id", "")
         step["condition"].setdefault("timeout_seconds", 0)
+        step["condition"].setdefault("timeout_action", "avanzar")
         step.setdefault("next_step", "")
         step.setdefault("branches", [])
         step.setdefault("style", {})
@@ -143,6 +144,10 @@ def validate_project(data):
                 errors.append(f"Una rama del paso {index} apunta a un destino inexistente: {destination}.")
         condition = step.get("condition", {})
         automatic = step.get("advance") == "al detectar acción"
+        if condition.get("timeout_action", "avanzar") not in {"avanzar", "esperar"}:
+            errors.append(f"El paso {index} tiene una acción de tiempo límite no reconocida.")
+        if condition.get("timeout_seconds", 0) and condition.get("timeout_action", "avanzar") == "esperar":
+            warnings.append(f"El paso {index} tiene un tiempo límite configurado para esperar sin avanzar.")
         if condition.get("type") == "recorded_event" and not condition.get("event_id"):
             warnings.append(f"El paso {index} espera un evento grabado, pero no tiene evento asociado.")
         if condition.get("type") == "recorded_event" and not automatic:
