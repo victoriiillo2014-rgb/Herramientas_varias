@@ -6,6 +6,20 @@ import subprocess
 from pathlib import Path
 
 
+def descendant_process_ids(root_pid, process_rows):
+    """Devuelve el PID raíz y todos sus descendientes a partir de pares (PID, PID padre)."""
+    accepted = {int(root_pid)}
+    rows = [(int(pid), int(parent)) for pid, parent in process_rows]
+    changed = True
+    while changed:
+        changed = False
+        for pid, parent in rows:
+            if parent in accepted and pid not in accepted:
+                accepted.add(pid)
+                changed = True
+    return accepted
+
+
 class EmbeddedApplicationHost:
     """Lanza una aplicación y reparenta su ventana principal dentro de un HWND contenedor.
 
@@ -97,15 +111,7 @@ class EmbeddedApplicationHost:
                         rows.append((int(entry.th32ProcessID), int(entry.th32ParentProcessID)))
                         if not kernel32.Process32NextW(snapshot, ctypes.byref(entry)):
                             break
-                accepted = {root_pid}
-                changed = True
-                while changed:
-                    changed = False
-                    for pid, parent in rows:
-                        if parent in accepted and pid not in accepted:
-                            accepted.add(pid)
-                            changed = True
-                return accepted
+                return descendant_process_ids(root_pid, rows)
             finally:
                 kernel32.CloseHandle(snapshot)
         except Exception:
@@ -211,10 +217,27 @@ class EmbeddedApplicationHost:
         self.detach()
         process = self.process
         self.process = None
-        if not process or process.poll() is not None:
+        if not process or not terminate or process.poll() is not None:
             return
-        if not terminate:
-            return
+
+        # En Windows, taskkill /T cierra también los procesos secundarios
+        # iniciados por la aplicación alojada, evitando dejar procesos huérfanos.
+        if os.name == "nt":
+            try:
+                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                subprocess.run(
+                    ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5.0,
+                    check=False,
+                    creationflags=flags,
+                )
+                process.wait(timeout=2.0)
+                return
+            except Exception:
+                pass
+
         try:
             process.terminate()
             process.wait(timeout=2.0)
