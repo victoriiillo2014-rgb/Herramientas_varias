@@ -1,7 +1,4 @@
-# Interfaz y empaquetado portable
 pyinstaller>=6.11
-# Grabación de clics y teclado en Windows
 pynput>=1.7.7
-pywin32>=306
-# Automatización y lectura de controles Windows (para evolución del modo guiado)
-pywinauto>=0.6.9
+pywin32>=306; platform_system == "Windows"
+pywinauto>=0.6.9; platform_system == "Windows"
