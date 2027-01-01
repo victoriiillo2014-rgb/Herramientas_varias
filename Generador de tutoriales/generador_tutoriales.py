@@ -796,7 +796,7 @@ class TutorialGenerator:
             if host and getattr(host, "last_window_scan", None):
                 report = host.window_scan_report()
                 if report and report not in detail:
-                    detail += "\\n\\n" + report
+                    detail += "\n\n" + report
             if host:
                 try:
                     host.close(terminate=True)
