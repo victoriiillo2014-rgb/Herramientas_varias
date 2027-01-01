@@ -116,7 +116,7 @@ class GuideWindow:
     def __init__(self, master, project):
         self.master,self.project=master,project; self.steps=project.get("steps",[]); self.index=0; self.listener=None; self.drag=None; self.timeout_job=None
         self.overlay=HighlightOverlay(master)
-        self.window=tk.Toplevel(master); self.window.title("Tutorial de Cambiador"); self.window.attributes("-topmost",True); self.window.configure(bg="#14243d")
+        self.window=tk.Toplevel(master); self.window.title("Tutorial guiado"); self.window.attributes("-topmost",True); self.window.configure(bg="#14243d")
         self.window.protocol("WM_DELETE_WINDOW",self.close)
         self.header=tk.Frame(self.window,bg="#102039",padx=12,pady=8); self.header.pack(fill="x")
         tk.Label(self.header,text="VICKIA · TUTORIAL",bg="#102039",fg="#73d9ff",font=("Segoe UI",9,"bold")).pack(side="left")
@@ -617,7 +617,7 @@ class TutorialGenerator:
         ttk.Button(row,text="Buscar…",command=lambda:vs["target_exe"].set(filedialog.askopenfilename(filetypes=[("Ejecutable","*.exe")]) or vs["target_exe"].get())).pack(side="right")
         def save_settings():
             self.projects_dir=Path(vs["projects_dir"].get()).expanduser();self.tests_dir=Path(vs["tests_dir"].get()).expanduser()
-            self.backups_dir=Path(vs["backups_dir"].get()).expanduser();self.target_exe=vs["target_exe"].get().strip()
+            self.backups_dir=Path(vs["backups_dir"].get()).expanduser();self.target_exe=vs["target_exe"].get().strip();self.app_path_var.set(self.target_exe)
             atomic_json(CONFIG_PATH,{k:v.get() for k,v in vs.items()});ensure_dirs(self.projects_dir,self.tests_dir,self.backups_dir)
             if self.project:self.project["target_executable"]=self.target_exe
             win.destroy();self.status_text("Ajustes guardados.")
