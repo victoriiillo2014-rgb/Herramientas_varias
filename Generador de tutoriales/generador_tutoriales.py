@@ -790,12 +790,21 @@ class TutorialGenerator:
                 detail += "\n\n" + report
             raise RuntimeError(detail)
         except Exception as exc:
-            self.host_status.configure(text="No se pudo integrar la ventana. Puedes volver a intentarlo.")
+            # Un fallo de acoplamiento no debe dejar Cambiador abierto como
+            # ventana independiente ni aparentar que la carga ha terminado.
             detail = str(exc)
             if host and getattr(host, "last_window_scan", None):
                 report = host.window_scan_report()
                 if report and report not in detail:
-                    detail += "\n\n" + report
+                    detail += "\\n\\n" + report
+            if host:
+                try:
+                    host.close(terminate=True)
+                except Exception as cleanup_error:
+                    detail += f"\\n\\nNo se pudo cerrar por completo el proceso iniciado: {cleanup_error}"
+                finally:
+                    self.embedded_host = None
+            self.host_status.configure(text="No se pudo integrar. La aplicación iniciada se ha cerrado; puedes volver a intentarlo.")
             messagebox.showwarning(APP_NAME,detail)
 
     def close_embedded_application(self):
