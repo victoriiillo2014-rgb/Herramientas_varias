@@ -44,7 +44,7 @@ El botón **Cerrar** cierra la aplicación que el Generador abrió en ese espaci
 ### 2. Crear el primer tutorial
 
 1. Pulsa **Nuevo tutorial**.
-2. Escribe un nombre reconocible, por ejemplo, «Primera creación en Cambiador».
+2. Escribe un nombre reconocible, por ejemplo, «Mi primer tutorial».
 3. El Generador crea una plantilla inicial con cuatro pasos: bienvenida, seleccionar la foto BASE, GENERAR y COPIAR.
 4. Selecciona cada paso en la lista de la izquierda para editarlo.
 
@@ -103,7 +103,7 @@ En **Apariencia** puedes configurar:
 
 Pulsa **Vista previa y colocar mensaje…** para ver una simulación con el título, mensaje y acción del paso seleccionado. Arrastra la tarjeta hasta una posición cómoda y pulsa **Aplicar posición**. La posición se guarda en el estilo de ese paso.
 
-Importante: esta vista previa es una simulación de colocación, no una captura en directo de Cambiador. Comprueba después el resultado en la prueba guiada, porque el tamaño real de la ventana y la resolución pueden cambiar cómo queda el panel.
+Importante: esta vista previa es una simulación de colocación, no una captura en directo de la aplicación alojada. Comprueba después el resultado en la prueba guiada, porque el tamaño real de la ventana y la resolución pueden cambiar cómo queda el panel.
 
 ### 6. Grabar los clics de la aplicación cargada
 
@@ -191,7 +191,7 @@ Para crear un tutorial desde cero, sigue este orden:
 - Espacio de trabajo con aplicación Windows alojada a la izquierda, editor a la derecha y herramientas rápidas abajo; paneles redimensionables.
 - Grabación de clics con coordenadas de pantalla y relativas a ventana, ventana bajo el puntero y, cuando Windows lo permite, Automation ID, nombre, tipo y rectángulo del control.
 - Por privacidad no se almacena texto escrito. La opción de teclas solo registra teclas especiales no imprimibles.
-- Previsualización esquemática con el texto, acción y tipografía reales del paso; la posición se arrastra y se guarda en el proyecto. No es una captura en vivo de Cambiador.
+- Previsualización esquemática con el texto, acción y tipografía reales del paso; la posición se arrastra y se guarda en el proyecto. No es una captura en vivo de la aplicación alojada.
 - Tiempo límite configurable por paso y ramas condicionales.
 - Resaltado de zona grabada y oscurecimiento opcional durante la prueba.
 - Avance manual o por clic en controles grabados; validación de combinaciones de avance y avisos cuando una configuración automática carece de disparador.
