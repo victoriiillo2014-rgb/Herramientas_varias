@@ -250,6 +250,19 @@ class TutorialGenerator:
         if not p:return
         try:
             self.project_path=import_project_zip(Path(p),self.projects_dir);self.project=normalize_project(read_json(self.project_path))
+            # Copia los recursos importados a la biblioteca configurada y evita sobrescribir archivos existentes.
+            for item in self.project.get("resources",[]):
+                rel=Path(item.get("path",""))
+                source=self.project_path.parent/"recursos"/rel
+                destination=self.tests_dir/rel
+                if source.is_file():
+                    destination.parent.mkdir(parents=True,exist_ok=True)
+                    if destination.exists():
+                        destination=destination.with_name(f"{destination.stem}_importado_{int(time.time()*1000)}{destination.suffix}")
+                        new_rel=destination.relative_to(self.tests_dir).as_posix()
+                        old_rel=item["path"];item["path"]=new_rel
+                        for st in self.project.get("steps",[]):st["resources"]=[new_rel if x==old_rel else x for x in st.get("resources",[])]
+                    shutil.copy2(source,destination)
             self.selected_step=0 if self.project["steps"] else None;self.refresh_steps()
             if self.selected_step is not None:self.load_step(0)
             self.refresh_resources();self.status_text("Proyecto importado y descomprimido.")
