@@ -45,7 +45,12 @@ class WindowSelectionTests(unittest.TestCase):
 
     def test_generic_window_names_are_not_tied_to_cambiador(self):
         first = window_candidate_score(120, 120, True, "Ventana principal", 500_000, "TkTopLevel")
-        self.assertEqual(len(first), 5)
+        self.assertEqual(len(first), 6)
+
+    def test_titled_child_window_beats_blank_launcher_window(self):
+        main = window_candidate_score(240, 100, True, "Editor principal", 700_000, "TkTopLevel")
+        launcher = window_candidate_score(100, 100, True, "", 900_000, "TkTopLevel")
+        self.assertGreater(main, launcher)
 
 
 class ProjectCoreTests(unittest.TestCase):
