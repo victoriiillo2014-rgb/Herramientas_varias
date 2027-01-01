@@ -155,7 +155,7 @@ def validate_project(data):
         if automatic and condition.get("type") != "recorded_event" and not any(
             str(branch.get("when", "")).startswith("event:") or branch.get("event_id")
             for branch in step.get("branches", [])
-        ) and not int(condition.get("timeout_seconds", 0) or 0):
+        ) and not (int(condition.get("timeout_seconds", 0) or 0) and condition.get("timeout_action", "avanzar") == "avanzar"):
             warnings.append(f"El paso {index} está en avance automático, pero no tiene ningún evento ni tiempo límite configurado.")
     return errors, warnings
 
