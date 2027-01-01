@@ -336,10 +336,19 @@ class TutorialGenerator:
         self.field(self.behavior_tab,"Tipo de control",self.control_type);self.field(self.behavior_tab,"Clase de ventana",self.class_name)
         self.field(self.behavior_tab,"Tiempo límite en segundos (0 = sin límite)",self.timeout)
         self.combo(self.behavior_tab,"Al vencer el tiempo",self.timeout_action_var,("avanzar","esperar"))
-        ttk.Label(self.behavior_tab,text="Ramas condicionales (JSON: [{\"when\":\"condición\",\"next_step\":\"paso-id\"}])").pack(anchor="w",pady=(10,3))
-        self.branches_text=tk.Text(self.behavior_tab,height=4,wrap="word")
-        self.branches_text.pack(fill="x")
-        ttk.Label(self.behavior_tab,text="La detección automática se basa en el área del clic grabado; controles personalizados o ventanas cambiantes pueden requerir recalibración.").pack(anchor="w",pady=12)
+        ttk.Label(self.behavior_tab,text="Ramas del tutorial",font=("Segoe UI",10,"bold")).pack(anchor="w",pady=(10,4))
+        self.branches_tree=ttk.Treeview(self.behavior_tab,columns=("condition","destination"),show="headings",height=4)
+        self.branches_tree.heading("condition",text="Cuándo")
+        self.branches_tree.heading("destination",text="Ir a")
+        self.branches_tree.column("condition",width=230,anchor="w")
+        self.branches_tree.column("destination",width=220,anchor="w")
+        self.branches_tree.pack(fill="x")
+        branch_buttons=ttk.Frame(self.behavior_tab);branch_buttons.pack(fill="x",pady=5)
+        ttk.Button(branch_buttons,text="Añadir rama…",command=self.add_branch).pack(side="left")
+        ttk.Button(branch_buttons,text="Editar…",command=self.edit_selected_branch).pack(side="left",padx=5)
+        ttk.Button(branch_buttons,text="Eliminar",command=self.delete_branch).pack(side="left")
+        ttk.Label(self.behavior_tab,text="Crea desvíos con menús: por tiempo, al detectar un clic o como alternativa. No necesitas escribir fórmulas ni código.").pack(anchor="w",pady=5)
+        ttk.Label(self.behavior_tab,text="La detección automática se basa en el área del clic grabado; controles personalizados o ventanas cambiantes pueden requerir recalibración.").pack(anchor="w",pady=8)
     def build_style(self):
         self.position=tk.StringVar(value="derecha");self.x=tk.DoubleVar(value=.72);self.y=tk.DoubleVar(value=.18)
         self.width=tk.IntVar(value=420);self.height=tk.IntVar(value=250);self.font=tk.IntVar(value=11)
@@ -450,7 +459,7 @@ class TutorialGenerator:
         self.next_var.set(s.get("next_step",""));loc=s.get("locator",{})
         self.auto_id.set(loc.get("automation_id",""));self.locator_name.set(loc.get("name",""));self.control_type.set(loc.get("control_type",""));self.class_name.set(loc.get("class_name",""))
         self.timeout.set(str(c.get("timeout_seconds",0)));self.timeout_action_var.set(c.get("timeout_action","avanzar"))
-        self.branches_text.delete("1.0","end");self.branches_text.insert("1.0",json.dumps(s.get("branches",[]),ensure_ascii=False,indent=2))
+        self.branch_rows=list(s.get("branches",[]));self.refresh_branches()
         st=s.get("style",{})
         self.position.set(st.get("position","derecha"));self.x.set(float(st.get("x",.72)));self.y.set(float(st.get("y",.18)))
         self.width.set(int(st.get("width",420)));self.height.set(int(st.get("height",250)));self.font.set(int(st.get("font_size",11)))
@@ -471,15 +480,90 @@ class TutorialGenerator:
         "font_size":int(self.font.get()),"dim_background":bool(self.dim.get()),"highlight":self.highlight.get(),"arrow":bool(self.arrow.get())}})
         self.refresh_steps()
     def _read_branches(self,step):
-        raw=self.branches_text.get("1.0","end-1c").strip()
-        if not raw:return []
-        try:
-            data=json.loads(raw)
-            if not isinstance(data,list):raise ValueError("Las ramas deben ser una lista JSON.")
-            return data
-        except Exception as exc:
-            self.status_text(f"Ramas sin aplicar: {exc}")
-            return step.get("branches",[])
+        return list(getattr(self,"branch_rows",step.get("branches",[])))
+
+    def refresh_branches(self):
+        if not hasattr(self,"branches_tree"):return
+        self.branches_tree.delete(*self.branches_tree.get_children())
+        rows=getattr(self,"branch_rows",[])
+        if not self.project:return
+        for index,branch in enumerate(rows):
+            when=str(branch.get("when",""))
+            if when=="timeout":condition="Al vencer el tiempo"
+            elif when=="default" or branch.get("default"):condition="En cualquier otro caso"
+            elif when.startswith("event:"):
+                eid=when[6:]
+                event=next((e for e in self.project["steps"][self.selected_step].get("events",[]) if e.get("id")==eid),{})
+                el=event.get("element",{})
+                condition="Al pulsar: "+(el.get("name") or el.get("automation_id") or "control grabado")
+            else:condition=when or "Condición"
+            destination=str(branch.get("next_step",""))
+            if destination.lower() in {"fin","end"}:destination="Finalizar tutorial"
+            else:
+                target=next((x for x in self.project["steps"] if x.get("id")==destination),None)
+                destination=target.get("title","Paso no encontrado") if target else "Paso no encontrado"
+            self.branches_tree.insert("","end",iid=str(index),values=(condition,destination))
+
+    def add_branch(self):
+        self.edit_branch(None)
+
+    def edit_selected_branch(self):
+        selection=self.branches_tree.selection()
+        if selection:self.edit_branch(int(selection[0]))
+
+    def edit_branch(self,index=None):
+        if not self.require() or self.selected_step is None:return
+        win=tk.Toplevel(self.root);win.title("Configurar desvío");win.geometry("520x330");win.transient(self.root);win.grab_set()
+        frame=ttk.Frame(win,padding=16);frame.pack(fill="both",expand=True)
+        existing=self.branch_rows[index] if index is not None and index<len(self.branch_rows) else {}
+        old_when=str(existing.get("when",""))
+        kind=tk.StringVar(value="Tiempo" if old_when=="timeout" else "Alternativa" if old_when=="default" else "Clic grabado" if old_when.startswith("event:") else "Tiempo")
+        ttk.Label(frame,text="¿Cuándo debe utilizarse este desvío?").pack(anchor="w")
+        kind_box=ttk.Combobox(frame,textvariable=kind,state="readonly",values=("Tiempo","Clic grabado","Alternativa"));kind_box.pack(fill="x",pady=(4,10))
+        event_values=[];event_map={}
+        for event in self.project["steps"][self.selected_step].get("events",[]):
+            element=event.get("element",{});label=element.get("name") or element.get("automation_id") or element.get("control_type") or f"Clic {event.get('t','')}"
+            label=f"{label} · {event.get('t','')} s";event_values.append(label);event_map[label]=event.get("id")
+        old_event=old_when[6:] if old_when.startswith("event:") else ""
+        selected_event=next((label for label,eid in event_map.items() if eid==old_event),event_values[0] if event_values else "")
+        event_var=tk.StringVar(value=selected_event)
+        ttk.Label(frame,text="Control grabado (si eliges clic)").pack(anchor="w")
+        event_box=ttk.Combobox(frame,textvariable=event_var,state="readonly",values=event_values);event_box.pack(fill="x",pady=(4,10))
+        destinations=["Siguiente paso","Finalizar tutorial"]+[str(x.get("title") or "Paso") for x in self.project["steps"] if x.get("id")!=self.project["steps"][self.selected_step].get("id")]
+        dest_var=tk.StringVar()
+        old_dest=str(existing.get("next_step",""))
+        selected_dest="Finalizar tutorial" if old_dest.lower() in {"fin","end"} else next((x.get("title") for x in self.project["steps"] if x.get("id")==old_dest),"Siguiente paso")
+        dest_var.set(selected_dest)
+        ttk.Label(frame,text="¿A dónde debe continuar?").pack(anchor="w")
+        dest_box=ttk.Combobox(frame,textvariable=dest_var,state="readonly",values=destinations);dest_box.pack(fill="x",pady=(4,12))
+        def save_branch():
+            choice=kind.get()
+            if choice=="Clic grabado":
+                eid=event_map.get(event_var.get())
+                if not eid:messagebox.showwarning(APP_NAME,"Primero graba y selecciona un clic para utilizarlo en una rama.",parent=win);return
+                when="event:"+eid
+            elif choice=="Alternativa":when="default"
+            else:when="timeout"
+            dest=dest_var.get()
+            if dest=="Finalizar tutorial":next_step="fin"
+            elif dest=="Siguiente paso":next_step=""
+            else:
+                target=next((x for x in self.project["steps"] if x.get("title")==dest),None)
+                next_step=target.get("id","") if target else ""
+            row={"when":when,"next_step":next_step}
+            if index is None:self.branch_rows.append(row)
+            else:self.branch_rows[index]=row
+            self.refresh_branches();self.commit_step();win.destroy()
+        buttons=ttk.Frame(frame);buttons.pack(fill="x",side="bottom")
+        ttk.Button(buttons,text="Cancelar",command=win.destroy).pack(side="right",padx=4)
+        ttk.Button(buttons,text="Guardar desvío",command=save_branch).pack(side="right",padx=4)
+
+    def delete_branch(self):
+        selection=self.branches_tree.selection()
+        if not selection:return
+        index=int(selection[0])
+        if 0<=index<len(self.branch_rows):
+            self.branch_rows.pop(index);self.refresh_branches();self.commit_step()
     def add_step(self):
         if not self.require():return
         self.commit_step();n=len(self.project["steps"])+1;self.project["steps"].append(make_step(n,f"Paso {n}","",""))
