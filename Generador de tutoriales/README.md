@@ -2,6 +2,8 @@
 
 Aplicación independiente para diseñar, probar y exportar tutoriales guiados de aplicaciones Windows. El Generador ofrece un espacio de trabajo propio donde puede alojar la ventana de la aplicación que quieras documentar. No depende del Launcher VickIA ni modifica el ejecutable de la aplicación cargada.
 
+**Instalación portable autónoma:** el ZIP del Generador contiene el ejecutable, el intérprete de Python, Tcl/Tk y las dependencias necesarias dentro de `Internal`. En el equipo de destino no hace falta instalar Python, pip ni librerías de programación. Extrae la carpeta completa en una ubicación donde tengas permisos de escritura y ejecuta `Generador de tutoriales.exe`. La aplicación objetivo (por ejemplo, Cambiador) sí se selecciona desde tu propio equipo y no se incorpora al paquete.
+
 ## Guía de uso
 
 Esta guía explica cómo trabajar con el Generador paso a paso. Está escrita para utilizar la aplicación, no para programarla. Las funciones que dependen de la detección de controles de Windows pueden variar según la aplicación cargada, la resolución y los permisos del sistema.
@@ -209,4 +211,4 @@ py -m pip install -r requirements.txt
 py generador_tutoriales.py
 ```
 
-El workflow de la rama `generador-tutoriales` compila únicamente esta aplicación y empaqueta el EXE con su carpeta `Internal`.
+El workflow de la rama `generador-tutoriales` compila únicamente esta aplicación y empaqueta el EXE con su carpeta `Internal`. Antes de publicar el ZIP ejecuta también `Generador de tutoriales.exe --self-check`, que comprueba desde el propio paquete Tcl/Tk, las dependencias de entrada y automatización de Windows y los permisos de escritura de la carpeta portable. Si esta comprobación falla, el artefacto no se publica.
