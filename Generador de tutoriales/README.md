@@ -72,26 +72,21 @@ En **Acciones y avance** puedes configurar el comportamiento del paso:
 - **Cómo avanza el tutorial – manual:** la persona avanza con la navegación del panel del tutorial.
 - **Cómo avanza el tutorial – al detectar acción:** el Generador intenta avanzar al detectar la acción grabada que se haya asociado.
 - **Condición de finalización:** puede ser manual o un clic en un control grabado.
-- **Siguiente paso:** déjalo vacío para continuar con el siguiente paso de la lista; escribe el ID de otro paso para saltar a él; escribe `fin` para terminar el recorrido.
+- **Al terminar este paso, continuar con:** elige en el menú «Continuar en orden», «Finalizar tutorial» o el nombre del paso al que quieres saltar. No necesitas conocer identificadores internos.
 - **Tiempo límite:** indica los segundos que deben transcurrir. Usa `0` para no establecer límite.
 - **Al vencer el tiempo:** elige `avanzar` para continuar automáticamente o `esperar` para que el tutorial no avance por el temporizador.
 
 La detección automática requiere asociar un evento grabado. Si eliges avance automático sin evento ni un tiempo límite que avance, el validador mostrará un aviso. No configures avance automático hasta haber grabado y asociado la acción que quieres detectar.
 
-#### Ramas condicionales (uso avanzado)
+#### Desvíos y ramas visuales
 
-El cuadro de ramas acepta una lista JSON. Cada elemento contiene una condición `when` y un destino `next_step`. Las condiciones previstas son `timeout`, `event:<id>` y `default`. El destino debe ser el ID de un paso existente o `fin`.
+En el apartado **Ramas del tutorial**, pulsa **Añadir rama…**. El asistente permite elegir mediante menús:
 
-Ejemplo de estructura:
+- **Al vencer el tiempo:** desvía el recorrido cuando se agota el tiempo configurado.
+- **Al pulsar un control grabado:** desvía el recorrido cuando se detecta ese clic.
+- **En cualquier otro caso:** define una ruta alternativa.
 
-```json
-[
-  {"when": "timeout", "next_step": "paso-004"},
-  {"when": "default", "next_step": "fin"}
-]
-```
-
-Los identificadores reales de los pasos deben existir en el proyecto. Si no necesitas bifurcaciones, deja este cuadro vacío. No es necesario usar JSON para crear un tutorial lineal normal.
+Después eliges el destino por su nombre o «Finalizar tutorial». Puedes editar o eliminar cada desvío con sus botones. Para usar un clic como condición, primero grábalo desde la pestaña **Grabación**. No tienes que escribir JSON, códigos ni identificadores.
 
 ### 5. Ajustar el aspecto y la posición del mensaje
 
@@ -120,7 +115,7 @@ La pestaña **Grabación** permite registrar las acciones que después se pueden
 6. Revisa la lista de eventos grabados. Selecciona el evento correcto y pulsa **Usar evento seleccionado como condición**.
 7. Si no necesitas un evento, selecciónalo y pulsa **Eliminar evento**.
 
-Cuando Windows lo permite, se guarda información adicional del control, como Automation ID, nombre, tipo y clase, además de la ventana y las coordenadas. El Generador no almacena el texto que escribes. La opción de teclas especiales solo registra teclas no imprimibles; déjala desactivada si no la necesitas.
+Cuando Windows lo permite, se guarda información adicional del control, como Automation ID, nombre, tipo y clase, además de la ventana y las coordenadas. El Generador no almacena el texto que escribes. Cuando hay una aplicación alojada, solo incorpora a la lista los clics detectados dentro de esa aplicación; los clics sobre los paneles del propio Generador se descartan. La opción de teclas especiales solo registra teclas no imprimibles; déjala desactivada si no la necesitas.
 
 La detección no es infalible: algunos controles personalizados no exponen información de accesibilidad y los cambios de tamaño, escala, resolución o posición pueden exigir volver a grabar la acción. Haz clic únicamente en los controles que quieras incluir en el tutorial mientras la grabación esté activa.
 
