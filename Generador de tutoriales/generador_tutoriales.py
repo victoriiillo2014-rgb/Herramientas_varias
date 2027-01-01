@@ -106,7 +106,7 @@ class PreviewPlacement:
 
 class GuideWindow:
     def __init__(self, master, project):
-        self.master,self.project=master,project; self.steps=project.get("steps",[]); self.index=0; self.listener=None; self.drag=None
+        self.master,self.project=master,project; self.steps=project.get("steps",[]); self.index=0; self.listener=None; self.drag=None; self.timeout_job=None
         self.overlay=HighlightOverlay(master)
         self.window=tk.Toplevel(master); self.window.title("Tutorial de Cambiador"); self.window.attributes("-topmost",True); self.window.configure(bg="#14243d")
         self.window.protocol("WM_DELETE_WINDOW",self.close)
@@ -135,6 +135,10 @@ class GuideWindow:
             self.listener=None
     def render(self):
         self.stop_listener()
+        if self.timeout_job:
+            try:self.master.after_cancel(self.timeout_job)
+            except Exception:pass
+            self.timeout_job=None
         if not self.steps:self.close();return
         step=self.steps[self.index];style=step.get("style",{})
         width=max(300,min(900,int(style.get("width",420))));height=max(180,min(700,int(style.get("height",250))))
@@ -187,15 +191,43 @@ class GuideWindow:
                     current=foreground_snapshot()
                     if expected_pid and current.get("process_id") and current.get("process_id")!=expected_pid:
                         return
-                    self.master.after(0,self.next)
+                    self.master.after(0,lambda:self.advance("event",eid))
                 self.listener=mouse.Listener(on_click=click);self.listener.start()
             except Exception: self.listener=None
+        timeout=max(0,int(cond.get("timeout_seconds",0) or 0))
+        if timeout:
+            self.timeout_job=self.master.after(timeout*1000,lambda:self.advance("timeout"))
     def back(self): self.index=max(0,self.index-1);self.render()
-    def next(self):
-        if self.index>=len(self.steps)-1:self.close();return
-        self.index+=1;self.render()
+    def next(self): self.advance("manual")
+    def advance(self,trigger="manual",event_id=None):
+        if not self.steps:return
+        step=self.steps[self.index]
+        branches=step.get("branches",[])
+        chosen=None;fallback=None
+        for branch in branches:
+            when=str(branch.get("when","")).strip().lower()
+            if when=="default" or branch.get("default") is True:fallback=branch
+            elif when==trigger or (trigger=="event" and (when==f"event:{event_id}" or branch.get("event_id")==event_id)):
+                chosen=branch;break
+        destination=(chosen or fallback or {}).get("next_step","")
+        if not destination:destination=step.get("next_step","")
+        if not destination:
+            if self.index>=len(self.steps)-1:self.close();return
+            self.index+=1;self.render();return
+        if str(destination).strip().lower() in {"fin","end"}:self.close();return
+        target=next((i for i,item in enumerate(self.steps) if item.get("id")==destination),None)
+        if target is None:
+            messagebox.showwarning("Tutorial","El destino configurado ya no existe. Se continuará con el paso siguiente.")
+            if self.index>=len(self.steps)-1:self.close();return
+            target=self.index+1
+        self.index=target;self.render()
     def close(self):
-        self.stop_listener();self.overlay.close()
+        self.stop_listener()
+        if self.timeout_job:
+            try:self.master.after_cancel(self.timeout_job)
+            except Exception:pass
+            self.timeout_job=None
+        self.overlay.close()
         try:self.window.destroy()
         except tk.TclError:pass
 
