@@ -1,657 +1,464 @@
 from __future__ import annotations
-
-import json
-import os
-import shutil
-import subprocess
-import sys
-import threading
-import time
-import zipfile
+import json, os, shutil, subprocess, sys, time, tkinter as tk
 from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
-import tkinter as tk
+from core import CATEGORIES, RESOURCE_EXTENSIONS, atomic_json, export_project, import_project_zip, make_step, new_project, normalize_project, read_json, safe_name, validate_project
+from recorder import InputRecorder
 
 APP_NAME = "Generador de tutoriales"
 APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 CONFIG_PATH = APP_DIR / "Configuracion" / "ajustes.json"
-DEFAULT_PROJECTS = APP_DIR / "Proyectos"
-DEFAULT_TESTS = APP_DIR / "Carpeta de pruebas"
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff", ".heic", ".heif", ".avif"}
-CATEGORIES = ("BASE", "ROPA", "PEINADO", "UÑAS", "POSE", "FONDO", "ACCESORIOS", "OTROS")
+DEFAULT_PROJECTS, DEFAULT_TESTS, DEFAULT_BACKUPS = APP_DIR/"Proyectos", APP_DIR/"Carpeta de pruebas", APP_DIR/"Copias de seguridad"
 
+def ensure_dirs(*folders):
+    for folder in folders:
+        Path(folder).mkdir(parents=True, exist_ok=True)
+    (APP_DIR/"Diseños").mkdir(exist_ok=True)
+    (APP_DIR/"Modelos_Prompts").mkdir(exist_ok=True)
+    for category in CATEGORIES:
+        (Path(folders[1])/category).mkdir(parents=True, exist_ok=True)
 
-def read_json(path: Path, default):
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError):
-        return default
-
-
-def write_json(path: Path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
-
-
-def new_project(name="Mi tutorial"):
-    now = datetime.now().astimezone().isoformat(timespec="seconds")
-    return {
-        "schema_version": 1,
-        "app": "Cambiador",
-        "name": name,
-        "created_at": now,
-        "updated_at": now,
-        "target_executable": "",
-        "window": {"message_position": "center", "message_x": 0.72, "message_y": 0.18},
-        "resources": [],
-        "steps": [{
-            "id": "paso-001",
-            "title": "Bienvenida",
-            "message": "¡Vamos a hacer tu primera creación!",
-            "action": "Lee el mensaje y continúa.",
-            "target_control": "",
-            "position": "derecha",
-            "advance": "manual",
-            "completion": "",
-            "next_step": "",
-            "events": [],
-            "resources": []
-        }]
-    }
-
-
-class ClickRecorder:
-    """Captura eventos globales de entrada mientras se está grabando."""
-    def __init__(self, callback):
-        self.callback = callback
-        self.mouse_listener = None
-        self.keyboard_listener = None
-        self.started = None
-        self.active = False
-
-    def start(self):
-        try:
-            from pynput import mouse, keyboard
-        except Exception as exc:
-            raise RuntimeError(f"No se pudo iniciar la grabación de entrada: {exc}") from exc
-        self.started = time.monotonic()
-        self.active = True
-
-        def mouse_click(x, y, button, pressed):
-            if self.active and pressed:
-                self.callback({
-                    "type": "click", "x": int(x), "y": int(y),
-                    "button": str(button), "t": round(time.monotonic() - self.started, 3),
-                    "window": self._foreground_title()
-                })
-
-        def key_press(key):
-            if not self.active:
-                return
+class HighlightOverlay:
+    def __init__(self, master):
+        self.window=tk.Toplevel(master); self.window.withdraw(); self.window.overrideredirect(True)
+        self.window.attributes("-topmost", True); self.window.configure(bg="#ff00ff")
+        try: self.window.attributes("-transparentcolor","#ff00ff")
+        except tk.TclError: pass
+        self.canvas=tk.Canvas(self.window,bg="#ff00ff",highlightthickness=0,bd=0); self.canvas.pack(fill="both",expand=True)
+        self.window.geometry(f"{self.window.winfo_screenwidth()}x{self.window.winfo_screenheight()}+0+0")
+        self.window.update_idletasks()
+        if os.name=="nt":
             try:
-                value = key.char
-            except AttributeError:
-                value = str(key)
-            self.callback({
-                "type": "key", "key": value,
-                "t": round(time.monotonic() - self.started, 3),
-                "window": self._foreground_title()
-            })
-
-        self.mouse_listener = mouse.Listener(on_click=mouse_click)
-        self.keyboard_listener = keyboard.Listener(on_press=key_press)
-        self.mouse_listener.start()
-        self.keyboard_listener.start()
-
-    @staticmethod
-    def _foreground_title():
-        if os.name != "nt":
-            return ""
-        try:
-            import win32gui
-            hwnd = win32gui.GetForegroundWindow()
-            return win32gui.GetWindowText(hwnd)
-        except Exception:
-            return ""
-
-    def stop(self):
-        self.active = False
-        for listener in (self.mouse_listener, self.keyboard_listener):
-            if listener:
-                listener.stop()
-        self.mouse_listener = self.keyboard_listener = None
-
+                import win32con,win32gui
+                hwnd=self.window.winfo_id(); ex=win32gui.GetWindowLong(hwnd,win32con.GWL_EXSTYLE)
+                ex|=win32con.WS_EX_LAYERED|win32con.WS_EX_TRANSPARENT|win32con.WS_EX_TOOLWINDOW|win32con.WS_EX_NOACTIVATE
+                win32gui.SetWindowLong(hwnd,win32con.GWL_EXSTYLE,ex)
+            except Exception: pass
+    def show(self, rect=None, dim=False, shape="rectangle"):
+        self.canvas.delete("all"); sw=self.window.winfo_screenwidth(); sh=self.window.winfo_screenheight()
+        if dim: self.canvas.create_rectangle(0,0,sw,sh,fill="#111827",stipple="gray50",outline="")
+        if rect:
+            l,t,r,b=rect
+            if r>l and b>t:
+                fn=self.canvas.create_oval if shape=="circle" else self.canvas.create_rectangle
+                fn(l-7,t-7,r+7,b+7,outline="#ffca55",width=5)
+        self.window.deiconify(); self.window.lift()
+    def close(self):
+        try:self.window.destroy()
+        except tk.TclError:pass
 
 class GuideWindow:
-    """Panel de prueba externo; no modifica ni inyecta código en Cambiador."""
     def __init__(self, master, project):
-        self.project = project
-        self.steps = project.get("steps", [])
-        self.index = 0
-        self.window = tk.Toplevel(master)
-        self.window.title("Prueba del tutorial · Cambiador")
-        self.window.geometry("430x300+80+80")
-        self.window.minsize(360, 240)
-        self.window.attributes("-topmost", True)
-        self.window.configure(bg="#14243d")
-        body = tk.Frame(self.window, bg="#14243d", padx=20, pady=18)
-        body.pack(fill="both", expand=True)
-        tk.Label(body, text="VICKIA · TUTORIAL", bg="#14243d", fg="#73d9ff",
-                 font=("Segoe UI", 10, "bold")).pack(anchor="w")
-        self.title_label = tk.Label(body, text="", bg="#14243d", fg="white",
-                                    font=("Segoe UI", 17, "bold"), wraplength=380, justify="left")
-        self.title_label.pack(anchor="w", pady=(12, 8))
-        self.message_label = tk.Label(body, text="", bg="#14243d", fg="#e7eef9",
-                                      font=("Segoe UI", 11), wraplength=380, justify="left")
-        self.message_label.pack(anchor="w", fill="both", expand=True)
-        self.action_label = tk.Label(body, text="", bg="#14243d", fg="#9db3d1",
-                                     font=("Segoe UI", 9), wraplength=380, justify="left")
-        self.action_label.pack(anchor="w", pady=(8, 12))
-        row = tk.Frame(body, bg="#14243d")
-        row.pack(fill="x")
-        self.back_btn = ttk.Button(row, text="Anterior", command=self.back)
-        self.back_btn.pack(side="left")
-        self.next_btn = ttk.Button(row, text="Siguiente", command=self.next)
-        self.next_btn.pack(side="right")
-        self.window.protocol("WM_DELETE_WINDOW", self.window.destroy)
+        self.master,self.project=master,project; self.steps=project.get("steps",[]); self.index=0; self.listener=None; self.drag=None
+        self.overlay=HighlightOverlay(master)
+        self.window=tk.Toplevel(master); self.window.title("Tutorial de Cambiador"); self.window.attributes("-topmost",True); self.window.configure(bg="#14243d")
+        self.window.protocol("WM_DELETE_WINDOW",self.close)
+        self.header=tk.Frame(self.window,bg="#102039",padx=12,pady=8); self.header.pack(fill="x")
+        tk.Label(self.header,text="VICKIA · TUTORIAL",bg="#102039",fg="#73d9ff",font=("Segoe UI",9,"bold")).pack(side="left")
+        tk.Button(self.header,text="×",command=self.close,bg="#102039",fg="white",relief="flat").pack(side="right")
+        self.heading=tk.Label(self.window,bg="#14243d",fg="white",font=("Segoe UI",15,"bold"),justify="left",wraplength=390)
+        self.heading.pack(anchor="w",padx=18,pady=(14,6))
+        self.message=tk.Label(self.window,bg="#14243d",fg="#e7eef9",font=("Segoe UI",11),justify="left",wraplength=390)
+        self.message.pack(fill="both",expand=True,anchor="w",padx=18)
+        self.action=tk.Label(self.window,bg="#14243d",fg="#a9bfdc",font=("Segoe UI",9),justify="left",wraplength=390)
+        self.action.pack(anchor="w",padx=18,pady=10)
+        row=tk.Frame(self.window,bg="#14243d",padx=14,pady=12);row.pack(fill="x")
+        self.back_btn=ttk.Button(row,text="Anterior",command=self.back);self.back_btn.pack(side="left")
+        self.next_btn=ttk.Button(row,text="Siguiente",command=self.next);self.next_btn.pack(side="right")
+        for w in (self.header,self.heading): w.bind("<ButtonPress-1>",self.drag_start);w.bind("<B1-Motion>",self.drag_move)
         self.render()
-
+    def drag_start(self,e): self.drag=(e.x_root,e.y_root,self.window.winfo_x(),self.window.winfo_y())
+    def drag_move(self,e):
+        if self.drag:
+            sx,sy,wx,wy=self.drag;self.window.geometry(f"+{wx+e.x_root-sx}+{wy+e.y_root-sy}")
+    def stop_listener(self):
+        if self.listener:
+            try:self.listener.stop()
+            except Exception:pass
+            self.listener=None
     def render(self):
-        if not self.steps:
-            self.title_label.configure(text="Este tutorial no tiene pasos")
-            self.message_label.configure(text="Vuelve al editor y añade al menos un paso.")
-            self.action_label.configure(text="")
-            self.next_btn.configure(state="disabled")
-            self.back_btn.configure(state="disabled")
-            return
-        step = self.steps[self.index]
-        self.title_label.configure(text=f"{self.index + 1}/{len(self.steps)} · {step.get('title', 'Paso')}")
-        self.message_label.configure(text=step.get("message", ""))
-        self.action_label.configure(text="Acción: " + (step.get("action") or "Sin acción descrita"))
+        self.stop_listener()
+        if not self.steps:self.close();return
+        step=self.steps[self.index];style=step.get("style",{})
+        width=max(300,min(900,int(style.get("width",420))));height=max(180,min(700,int(style.get("height",250))))
+        self.window.geometry(f"{width}x{height}")
+        self.heading.configure(text=f"{self.index+1}/{len(self.steps)} · {step.get('title','Paso')}")
+        self.message.configure(text=step.get("message",""),wraplength=width-40,font=("Segoe UI",max(8,min(28,int(style.get("font_size",11))))))
+        self.action.configure(text="Acción: "+(step.get("action") or "Sigue las indicaciones"))
         self.back_btn.configure(state="normal" if self.index else "disabled")
-        self.next_btn.configure(text="Finalizar" if self.index == len(self.steps) - 1 else "Siguiente")
-
-    def back(self):
-        self.index = max(0, self.index - 1)
-        self.render()
-
+        self.next_btn.configure(text="Finalizar" if self.index==len(self.steps)-1 else "Siguiente")
+        x=int(max(0,min(1,float(style.get("x",.72)))*(self.window.winfo_screenwidth()-width)))
+        y=int(max(0,min(1,float(style.get("y",.18)))*(self.window.winfo_screenheight()-height)))
+        self.master.after(40,lambda:self.window.geometry(f"+{x}+{y}"))
+        rect=None;cond=step.get("condition",{});eid=cond.get("event_id")
+        event=next((e for e in step.get("events",[]) if e.get("id")==eid),None)
+        if event and event.get("type")=="click":
+            rect=(event.get("element") or {}).get("rect")
+            if not rect and event.get("x") is not None: rect=(event["x"]-18,event["y"]-18,event["x"]+18,event["y"]+18)
+        self.overlay.show(rect,bool(style.get("dim_background")),style.get("highlight","rectangle"))
+        if cond.get("type")=="recorded_event" and event and event.get("type")=="click":
+            target=rect
+            try:
+                from pynput import mouse
+                def click(x,y,button,pressed):
+                    if pressed and target and target[0]-8<=x<=target[2]+8 and target[1]-8<=y<=target[3]+8:
+                        self.master.after(0,self.next)
+                self.listener=mouse.Listener(on_click=click);self.listener.start()
+            except Exception: self.listener=None
+    def back(self): self.index=max(0,self.index-1);self.render()
     def next(self):
-        if self.index + 1 >= len(self.steps):
-            self.window.destroy()
-            return
-        self.index += 1
-        self.render()
-
+        if self.index>=len(self.steps)-1:self.close();return
+        self.index+=1;self.render()
+    def close(self):
+        self.stop_listener();self.overlay.close()
+        try:self.window.destroy()
+        except tk.TclError:pass
 
 class TutorialGenerator:
-    def __init__(self, root):
-        self.root = root
-        root.title(APP_NAME)
-        root.geometry("1180x780")
-        root.minsize(980, 660)
-        root.configure(bg="#0d192c")
-        self.config = read_json(CONFIG_PATH, {})
-        self.projects_dir = Path(self.config.get("projects_dir", DEFAULT_PROJECTS))
-        self.tests_dir = Path(self.config.get("tests_dir", DEFAULT_TESTS))
-        self.target_exe = self.config.get("target_exe", "")
-        self.project = None
-        self.project_path = None
-        self.selected_step = None
-        self.recorder = None
-        self._build_ui()
-        self._ensure_folders()
-        self._refresh_resources()
-        self._set_status("Crea un tutorial nuevo o abre un proyecto existente.")
-
-    def _ensure_folders(self):
-        self.projects_dir.mkdir(parents=True, exist_ok=True)
-        self.tests_dir.mkdir(parents=True, exist_ok=True)
-        for category in CATEGORIES:
-            (self.tests_dir / category).mkdir(parents=True, exist_ok=True)
-
-    def _build_ui(self):
-        style = ttk.Style()
-        try:
-            style.theme_use("clam")
-        except tk.TclError:
-            pass
-        style.configure("TFrame", background="#0d192c")
-        style.configure("Panel.TFrame", background="#172944")
-        style.configure("TLabel", background="#0d192c", foreground="#eaf2ff", font=("Segoe UI", 10))
-        style.configure("Panel.TLabel", background="#172944", foreground="#eaf2ff")
-        style.configure("Title.TLabel", font=("Segoe UI", 24, "bold"), foreground="#ffffff")
-        style.configure("TButton", font=("Segoe UI", 10), padding=8)
-        style.configure("Accent.TButton", font=("Segoe UI", 10, "bold"), padding=10)
-        style.configure("TEntry", padding=5)
-        outer = ttk.Frame(root, padding=20)
-        outer.pack(fill="both", expand=True)
-        header = ttk.Frame(outer)
-        header.pack(fill="x", pady=(0, 14))
-        ttk.Label(header, text=APP_NAME, style="Title.TLabel").pack(side="left")
-        ttk.Label(header, text="Diseña recorridos guiados para Cambiador", foreground="#9eb1ce").pack(side="left", padx=18, pady=(10, 0))
-        actions = ttk.Frame(outer)
-        actions.pack(fill="x", pady=(0, 14))
-        ttk.Button(actions, text="Nuevo tutorial", style="Accent.TButton", command=self.new).pack(side="left", padx=(0, 7))
-        ttk.Button(actions, text="Abrir tutorial…", command=self.open_project).pack(side="left", padx=7)
-        ttk.Button(actions, text="Guardar", command=self.save).pack(side="left", padx=7)
-        ttk.Button(actions, text="Probar tutorial", style="Accent.TButton", command=self.test).pack(side="left", padx=7)
-        ttk.Button(actions, text="Preparar entrega ZIP", command=self.export).pack(side="right", padx=(7, 0))
-        ttk.Button(actions, text="Ajustes", command=self.settings).pack(side="right", padx=7)
-
-        body = ttk.Frame(outer)
-        body.pack(fill="both", expand=True)
-        left = ttk.Frame(body, style="Panel.TFrame", padding=12, width=290)
-        left.pack(side="left", fill="y", padx=(0, 12))
-        left.pack_propagate(False)
-        ttk.Label(left, text="PASOS DEL TUTORIAL", style="Panel.TLabel", font=("Segoe UI", 11, "bold")).pack(anchor="w")
-        self.steps_list = tk.Listbox(left, bg="#102039", fg="#edf4ff", selectbackground="#176b91",
-                                     activestyle="none", borderwidth=0, font=("Segoe UI", 10))
-        self.steps_list.pack(fill="both", expand=True, pady=10)
-        self.steps_list.bind("<<ListboxSelect>>", self._select_step)
-        step_buttons = ttk.Frame(left, style="Panel.TFrame")
-        step_buttons.pack(fill="x")
-        ttk.Button(step_buttons, text="+ Añadir", command=self.add_step).pack(side="left", fill="x", expand=True, padx=(0, 3))
-        ttk.Button(step_buttons, text="Eliminar", command=self.delete_step).pack(side="left", fill="x", expand=True, padx=3)
-        ttk.Button(step_buttons, text="↑", width=3, command=lambda: self.move_step(-1)).pack(side="left", padx=3)
-        ttk.Button(step_buttons, text="↓", width=3, command=lambda: self.move_step(1)).pack(side="left", padx=(3, 0))
-
-        right = ttk.Frame(body, style="Panel.TFrame", padding=16)
-        right.pack(side="left", fill="both", expand=True)
-        ttk.Label(right, text="EDITOR DEL PASO", style="Panel.TLabel", font=("Segoe UI", 11, "bold")).pack(anchor="w")
-        form = ttk.Frame(right, style="Panel.TFrame")
-        form.pack(fill="both", expand=True, pady=(12, 0))
-        self.title_var = tk.StringVar()
-        self.action_var = tk.StringVar()
-        self.control_var = tk.StringVar()
-        self.position_var = tk.StringVar(value="derecha")
-        self.advance_var = tk.StringVar(value="manual")
-        self.completion_var = tk.StringVar()
-        self.next_var = tk.StringVar()
-        self.message_text = tk.Text(form, height=5, wrap="word", bg="#102039", fg="#edf4ff",
-                                    insertbackground="white", relief="flat", padx=9, pady=8)
-        self._field(form, "Título del paso", self.title_var)
-        ttk.Label(form, text="Mensaje exacto que verá el usuario", style="Panel.TLabel").pack(anchor="w", pady=(10, 4))
-        self.message_text.pack(fill="x")
-        self._field(form, "Acción que debe realizar", self.action_var)
-        self._field(form, "Control / elemento que se resalta", self.control_var)
-        grid = ttk.Frame(form, style="Panel.TFrame")
-        grid.pack(fill="x", pady=(8, 0))
-        self._choice(grid, "Posición del mensaje", self.position_var, ("izquierda", "derecha", "arriba", "abajo", "centro", "libre"))
-        self._choice(grid, "Avance", self.advance_var, ("manual", "al detectar acción"))
-        self._field(form, "Condición de finalización (descripción)", self.completion_var)
-        self._field(form, "Siguiente paso / destino", self.next_var)
-        rec_row = ttk.Frame(form, style="Panel.TFrame")
-        rec_row.pack(fill="x", pady=(12, 4))
-        ttk.Button(rec_row, text="Grabar acciones reales", command=self.start_recording).pack(side="left")
-        ttk.Button(rec_row, text="Detener grabación", command=self.stop_recording).pack(side="left", padx=8)
-        ttk.Button(rec_row, text="Ver eventos", command=self.show_events).pack(side="left")
-        ttk.Button(rec_row, text="Recursos del paso", command=self.attach_resource).pack(side="left", padx=8)
-        self.event_info = ttk.Label(form, text="Sin eventos grabados.", style="Panel.TLabel")
-        self.event_info.pack(anchor="w", pady=(5, 0))
-        self.status = ttk.Label(outer, text="", foreground="#9eb1ce")
-        self.status.pack(anchor="w", pady=(12, 0))
-        self._refresh_steps()
-
-    def _field(self, parent, label, variable):
-        ttk.Label(parent, text=label, style="Panel.TLabel").pack(anchor="w", pady=(9, 3))
-        ttk.Entry(parent, textvariable=variable).pack(fill="x")
-
-    def _choice(self, parent, label, variable, values):
-        box = ttk.Frame(parent, style="Panel.TFrame")
-        box.pack(side="left", fill="x", expand=True, padx=(0, 10), pady=8)
-        ttk.Label(box, text=label, style="Panel.TLabel").pack(anchor="w")
-        ttk.Combobox(box, textvariable=variable, values=values, state="readonly").pack(fill="x", pady=(4, 0))
-
-    def _set_status(self, text):
-        self.status.configure(text=text)
-
-    def _require_project(self):
-        if self.project is None:
-            messagebox.showinfo(APP_NAME, "Crea un tutorial nuevo o abre uno existente.")
-            return False
+    def __init__(self,root):
+        self.root=root;root.title(APP_NAME);root.geometry("1320x860");root.minsize(1080,720);root.configure(bg="#0d192c")
+        self.config=read_json(CONFIG_PATH,{}) or {}
+        self.projects_dir=Path(self.config.get("projects_dir",DEFAULT_PROJECTS)).expanduser()
+        self.tests_dir=Path(self.config.get("tests_dir",DEFAULT_TESTS)).expanduser()
+        self.backups_dir=Path(self.config.get("backups_dir",DEFAULT_BACKUPS)).expanduser()
+        self.target_exe=self.config.get("target_exe","");self.project=None;self.project_path=None;self.selected_step=None;self.recorder=None
+        self.build_ui();ensure_dirs(self.projects_dir,self.tests_dir,self.backups_dir);self.status_text("Listo. Crea un tutorial o abre uno existente.")
+    def build_ui(self):
+        s=ttk.Style()
+        try:s.theme_use("clam")
+        except tk.TclError:pass
+        s.configure("TFrame",background="#0d192c");s.configure("Panel.TFrame",background="#172944")
+        s.configure("TLabel",background="#0d192c",foreground="#eaf2ff",font=("Segoe UI",10))
+        s.configure("Panel.TLabel",background="#172944",foreground="#eaf2ff")
+        s.configure("Title.TLabel",font=("Segoe UI",23,"bold"),foreground="white")
+        s.configure("TButton",font=("Segoe UI",9),padding=7);s.configure("Accent.TButton",font=("Segoe UI",9,"bold"),padding=9)
+        s.configure("Treeview",rowheight=27,font=("Segoe UI",9));s.configure("Treeview.Heading",font=("Segoe UI",9,"bold"))
+        outer=ttk.Frame(self.root,padding=18);outer.pack(fill="both",expand=True)
+        head=ttk.Frame(outer);head.pack(fill="x",pady=(0,12))
+        ttk.Label(head,text=APP_NAME,style="Title.TLabel").pack(side="left")
+        ttk.Label(head,text="Editor visual de tutoriales · Aplicación objetivo: Cambiador").pack(side="left",padx=18,pady=(9,0))
+        bar=ttk.Frame(outer);bar.pack(fill="x",pady=(0,12))
+        for label,cmd,accent in [("Nuevo tutorial",self.new,1),("Abrir proyecto…",self.open_project,0),("Importar ZIP…",self.import_zip,0),("Guardar",self.save,0),("Probar como usuario",self.test,1)]:
+            ttk.Button(bar,text=label,command=cmd,style="Accent.TButton" if accent else "TButton").pack(side="left",padx=(0,7))
+        ttk.Button(bar,text="Preparar entrega ZIP",command=self.export).pack(side="right",padx=(7,0))
+        ttk.Button(bar,text="Ajustes",command=self.settings).pack(side="right",padx=7)
+        body=ttk.Frame(outer);body.pack(fill="both",expand=True)
+        left=ttk.Frame(body,style="Panel.TFrame",padding=12,width=285);left.pack(side="left",fill="y",padx=(0,12));left.pack_propagate(False)
+        ttk.Label(left,text="SECUENCIA DEL TUTORIAL",style="Panel.TLabel",font=("Segoe UI",10,"bold")).pack(anchor="w")
+        self.steps_list=tk.Listbox(left,bg="#102039",fg="#edf4ff",selectbackground="#176b91",activestyle="none",borderwidth=0,font=("Segoe UI",10))
+        self.steps_list.pack(fill="both",expand=True,pady=10);self.steps_list.bind("<<ListboxSelect>>",self.select_step)
+        row=ttk.Frame(left,style="Panel.TFrame");row.pack(fill="x")
+        ttk.Button(row,text="+ Paso",command=self.add_step).pack(side="left",fill="x",expand=True)
+        ttk.Button(row,text="Eliminar",command=self.delete_step).pack(side="left",fill="x",expand=True,padx=3)
+        ttk.Button(row,text="↑",width=3,command=lambda:self.move_step(-1)).pack(side="left",padx=2)
+        ttk.Button(row,text="↓",width=3,command=lambda:self.move_step(1)).pack(side="left")
+        editor=ttk.Frame(body,style="Panel.TFrame",padding=14);editor.pack(side="left",fill="both",expand=True)
+        ttk.Label(editor,text="EDITOR DEL PASO",style="Panel.TLabel",font=("Segoe UI",11,"bold")).pack(anchor="w",pady=(0,8))
+        self.tabs=ttk.Notebook(editor);self.tabs.pack(fill="both",expand=True)
+        self.content_tab=ttk.Frame(self.tabs,padding=14);self.behavior_tab=ttk.Frame(self.tabs,padding=14)
+        self.style_tab=ttk.Frame(self.tabs,padding=14);self.events_tab=ttk.Frame(self.tabs,padding=14);self.resources_tab=ttk.Frame(self.tabs,padding=14)
+        for tab,label in [(self.content_tab,"Contenido"),(self.behavior_tab,"Acciones y avance"),(self.style_tab,"Apariencia"),(self.events_tab,"Grabación"),(self.resources_tab,"Recursos")]:
+            self.tabs.add(tab,text=label)
+        self.build_content();self.build_behavior();self.build_style();self.build_events();self.build_resources()
+        self.status=ttk.Label(outer,text="",foreground="#9eb1ce");self.status.pack(anchor="w",pady=(10,0))
+        self.root.protocol("WM_DELETE_WINDOW",self.close_app)
+    def field(self,parent,label,var):
+        ttk.Label(parent,text=label).pack(anchor="w",pady=(8,3));ttk.Entry(parent,textvariable=var).pack(fill="x")
+    def combo(self,parent,label,var,values):
+        ttk.Label(parent,text=label).pack(anchor="w",pady=(8,3));ttk.Combobox(parent,textvariable=var,values=values,state="readonly").pack(fill="x")
+    def build_content(self):
+        self.title_var=tk.StringVar();self.action_var=tk.StringVar();self.control_var=tk.StringVar()
+        self.field(self.content_tab,"Nombre interno del paso",self.title_var)
+        ttk.Label(self.content_tab,text="Mensaje exacto que verá el usuario").pack(anchor="w",pady=(12,4))
+        self.message=tk.Text(self.content_tab,height=9,wrap="word",bg="#102039",fg="#edf4ff",insertbackground="white",relief="flat",padx=10,pady=9,font=("Segoe UI",10));self.message.pack(fill="x")
+        self.field(self.content_tab,"Qué debe hacer el usuario",self.action_var)
+        self.field(self.content_tab,"Nombre visible del control (opcional)",self.control_var)
+    def build_behavior(self):
+        self.advance_var=tk.StringVar(value="manual");self.condition_var=tk.StringVar(value="manual");self.next_var=tk.StringVar()
+        self.auto_id=tk.StringVar();self.locator_name=tk.StringVar();self.control_type=tk.StringVar();self.class_name=tk.StringVar();self.timeout=tk.StringVar(value="0")
+        self.combo(self.behavior_tab,"Cómo avanza el tutorial",self.advance_var,("manual","al detectar acción"))
+        self.combo(self.behavior_tab,"Condición de finalización",self.condition_var,("manual","clic en control grabado"))
+        self.field(self.behavior_tab,"Siguiente paso (ID; vacío = siguiente; 'fin' = terminar)",self.next_var)
+        ttk.Separator(self.behavior_tab).pack(fill="x",pady=12)
+        ttk.Label(self.behavior_tab,text="Selector de control (se rellena desde un evento grabado)").pack(anchor="w")
+        self.field(self.behavior_tab,"Automation ID",self.auto_id);self.field(self.behavior_tab,"Nombre UI Automation",self.locator_name)
+        self.field(self.behavior_tab,"Tipo de control",self.control_type);self.field(self.behavior_tab,"Clase de ventana",self.class_name)
+        self.field(self.behavior_tab,"Tiempo límite en segundos (0 = sin límite)",self.timeout)
+        ttk.Label(self.behavior_tab,text="La detección automática se basa en el área del clic grabado; controles personalizados o ventanas cambiantes pueden requerir recalibración.").pack(anchor="w",pady=12)
+    def build_style(self):
+        self.position=tk.StringVar(value="derecha");self.x=tk.DoubleVar(value=.72);self.y=tk.DoubleVar(value=.18)
+        self.width=tk.IntVar(value=420);self.height=tk.IntVar(value=250);self.font=tk.IntVar(value=11)
+        self.dim=tk.BooleanVar(value=False);self.highlight=tk.StringVar(value="rectangle");self.arrow=tk.BooleanVar(value=False)
+        self.combo(self.style_tab,"Posición inicial",self.position,("izquierda","derecha","arriba","abajo","centro","libre"))
+        ttk.Label(self.style_tab,text="Posición horizontal (0–100 %)").pack(anchor="w",pady=(10,2));ttk.Scale(self.style_tab,from_=0,to=1,variable=self.x).pack(fill="x")
+        ttk.Label(self.style_tab,text="Posición vertical (0–100 %)").pack(anchor="w",pady=(10,2));ttk.Scale(self.style_tab,from_=0,to=1,variable=self.y).pack(fill="x")
+        row=ttk.Frame(self.style_tab);row.pack(fill="x",pady=10)
+        for label,var,lo,hi in [("Anchura",self.width,300,900),("Altura",self.height,180,700),("Tamaño letra",self.font,8,28)]:
+            cell=ttk.Frame(row);cell.pack(side="left",fill="x",expand=True,padx=(0,10));ttk.Label(cell,text=label).pack(anchor="w");ttk.Spinbox(cell,from_=lo,to=hi,textvariable=var,width=8).pack(anchor="w",pady=4)
+        self.combo(self.style_tab,"Forma del resaltado",self.highlight,("rectangle","circle"))
+        ttk.Checkbutton(self.style_tab,text="Oscurecer el resto de la pantalla",variable=self.dim).pack(anchor="w",pady=7)
+        ttk.Checkbutton(self.style_tab,text="Flecha orientativa (anclaje futuro)",variable=self.arrow).pack(anchor="w",pady=4)
+        ttk.Label(self.style_tab,text="En la prueba puedes arrastrar el panel del mensaje. La posición arrastrada se aplica a esa sesión.").pack(anchor="w",pady=12)
+    def build_events(self):
+        top=ttk.Frame(self.events_tab);top.pack(fill="x")
+        self.record_keys=tk.BooleanVar(value=False)
+        ttk.Button(top,text="● Iniciar grabación",command=self.start_recording).pack(side="left",padx=(0,6))
+        ttk.Button(top,text="Pausar / reanudar",command=self.toggle_recording).pack(side="left",padx=6)
+        ttk.Button(top,text="Detener",command=self.stop_recording).pack(side="left",padx=6)
+        ttk.Checkbutton(top,text="Teclas especiales (nunca texto)",variable=self.record_keys).pack(side="left",padx=12)
+        ttk.Label(self.events_tab,text="Se guardan clics, ventana activa, coordenadas relativas y, si Windows lo permite, Automation ID, nombre y tipo de control. Nunca se almacena el texto tecleado.").pack(anchor="w",pady=(8,10))
+        self.events=ttk.Treeview(self.events_tab,columns=("type","time","window","target"),show="headings",height=12)
+        for c,label,w in [("type","Evento",90),("time","Tiempo",80),("window","Ventana",230),("target","Control detectado",280)]:
+            self.events.heading(c,text=label);self.events.column(c,width=w,anchor="w")
+        self.events.pack(fill="both",expand=True)
+        row=ttk.Frame(self.events_tab);row.pack(fill="x",pady=(8,0))
+        ttk.Button(row,text="Usar evento seleccionado como condición",command=self.use_event).pack(side="left")
+        ttk.Button(row,text="Eliminar evento",command=self.delete_event).pack(side="left",padx=8)
+    def build_resources(self):
+        row=ttk.Frame(self.resources_tab);row.pack(fill="x",pady=(0,8))
+        ttk.Button(row,text="Añadir fotografías / archivos…",command=self.add_resources).pack(side="left")
+        ttk.Button(row,text="Abrir carpeta de pruebas",command=self.open_tests).pack(side="left",padx=7)
+        ttk.Button(row,text="Incluir / excluir del ZIP",command=self.toggle_resource).pack(side="left",padx=7)
+        ttk.Button(row,text="Quitar del proyecto",command=self.remove_resource).pack(side="left",padx=7)
+        ttk.Label(self.resources_tab,text="Doble clic para abrir un recurso. La columna ZIP indica si se incluirá en la entrega.").pack(anchor="w",pady=(0,8))
+        self.resources=ttk.Treeview(self.resources_tab,columns=("category","name","zip"),show="headings",height=14)
+        for c,label,w in [("category","Categoría",130),("name","Archivo",440),("zip","En ZIP",80)]:
+            self.resources.heading(c,text=label);self.resources.column(c,width=w,anchor="w")
+        self.resources.pack(fill="both",expand=True);self.resources.bind("<Double-1>",self.open_resource)
+    def status_text(self,text): self.status.configure(text=text)
+    def require(self):
+        if self.project is None:messagebox.showinfo(APP_NAME,"Crea un tutorial nuevo o abre un proyecto primero.");return False
         return True
-
     def new(self):
-        if self.project and not messagebox.askyesno(APP_NAME, "¿Crear un tutorial nuevo? Guarda antes los cambios que quieras conservar."):
-            return
-        name = simpledialog.askstring("Nuevo tutorial", "Nombre del tutorial:", initialvalue="Primera creación Cambiador")
-        if not name:
-            return
-        self.project = new_project(name.strip())
-        self.project["target_executable"] = self.target_exe
-        self.project_path = None
-        self.selected_step = 0
-        self._refresh_steps()
-        self._load_step(0)
-        self._set_status(f"Nuevo proyecto: {name}")
-
+        if self.project and not messagebox.askyesno(APP_NAME,"¿Crear otro tutorial? Guarda antes los cambios que quieras conservar."):return
+        name=simpledialog.askstring("Nuevo tutorial","Nombre del tutorial:",initialvalue="Primera creación Cambiador")
+        if not name or not name.strip():return
+        self.project=new_project(name.strip());self.project["target_executable"]=self.target_exe
+        self.project_path=None;self.selected_step=0;self.refresh_steps();self.load_step(0);self.status_text("Nuevo tutorial creado.")
     def open_project(self):
-        path = filedialog.askopenfilename(title="Abrir proyecto de tutorial", initialdir=self.projects_dir,
-                                           filetypes=[("Proyecto de tutorial", "*.json"), ("Todos", "*.*")])
-        if not path:
-            return
-        data = read_json(Path(path), None)
-        if not isinstance(data, dict) or not isinstance(data.get("steps"), list):
-            messagebox.showerror(APP_NAME, "El archivo no contiene un proyecto de tutorial válido.")
-            return
-        self.project = data
-        self.project_path = Path(path)
-        self.target_exe = data.get("target_executable", self.target_exe)
-        self.selected_step = 0 if data["steps"] else None
-        self._refresh_steps()
-        if self.selected_step is not None:
-            self._load_step(0)
-        self._set_status(f"Proyecto abierto: {path}")
-
-    def save(self):
-        if not self._require_project():
-            return
-        self._commit_step()
-        if self.project_path is None:
-            path = filedialog.asksaveasfilename(title="Guardar proyecto", initialdir=self.projects_dir,
-                                                 initialfile=self._safe_name(self.project.get("name", "tutorial")) + ".json",
-                                                 defaultextension=".json", filetypes=[("Proyecto JSON", "*.json")])
-            if not path:
-                return
-            self.project_path = Path(path)
-        self.project["updated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
-        self.project["target_executable"] = self.target_exe
-        write_json(self.project_path, self.project)
-        self._set_status(f"Guardado: {self.project_path}")
-
-    @staticmethod
-    def _safe_name(value):
-        return "".join(c if c.isalnum() or c in "-_ " else "_" for c in value).strip().replace(" ", "_") or "tutorial"
-
-    def _refresh_steps(self):
-        self.steps_list.delete(0, "end")
-        if not self.project:
-            return
-        for i, step in enumerate(self.project.get("steps", []), 1):
-            self.steps_list.insert("end", f"{i:02d}. {step.get('title') or 'Paso sin título'}")
-        if self.selected_step is not None and self.selected_step < self.steps_list.size():
-            self.steps_list.selection_set(self.selected_step)
-            self.steps_list.activate(self.selected_step)
-
-    def _select_step(self, _event=None):
-        selection = self.steps_list.curselection()
-        if not selection:
-            return
-        self._commit_step()
-        self._load_step(selection[0])
-
-    def _load_step(self, index):
-        if not self.project or not (0 <= index < len(self.project.get("steps", []))):
-            return
-        self.selected_step = index
-        step = self.project["steps"][index]
-        self.title_var.set(step.get("title", ""))
-        self.action_var.set(step.get("action", ""))
-        self.control_var.set(step.get("target_control", ""))
-        self.position_var.set(step.get("position", "derecha"))
-        self.advance_var.set(step.get("advance", "manual"))
-        self.completion_var.set(step.get("completion", ""))
-        self.next_var.set(step.get("next_step", ""))
-        self.message_text.delete("1.0", "end")
-        self.message_text.insert("1.0", step.get("message", ""))
-        self.event_info.configure(text=f"{len(step.get('events', []))} eventos grabados · {len(step.get('resources', []))} recursos")
-        self._refresh_steps()
-
-    def _commit_step(self):
-        if not self.project or self.selected_step is None:
-            return
-        steps = self.project.get("steps", [])
-        if not (0 <= self.selected_step < len(steps)):
-            return
-        step = steps[self.selected_step]
-        step.update({
-            "title": self.title_var.get().strip(),
-            "message": self.message_text.get("1.0", "end-1c"),
-            "action": self.action_var.get().strip(),
-            "target_control": self.control_var.get().strip(),
-            "position": self.position_var.get(),
-            "advance": self.advance_var.get(),
-            "completion": self.completion_var.get().strip(),
-            "next_step": self.next_var.get().strip()
-        })
-        self._refresh_steps()
-
+        p=filedialog.askopenfilename(title="Abrir proyecto",initialdir=self.projects_dir,filetypes=[("Proyecto JSON","*.json"),("Todos","*.*")])
+        if not p:return
+        try:self.project=normalize_project(read_json(Path(p)))
+        except Exception as e:messagebox.showerror(APP_NAME,f"Proyecto no válido:\n{e}");return
+        self.project_path=Path(p);self.target_exe=self.project.get("target_executable",self.target_exe)
+        self.selected_step=0 if self.project["steps"] else None;self.refresh_steps()
+        if self.selected_step is not None:self.load_step(0)
+        self.refresh_resources();self.status_text(f"Proyecto abierto: {p}")
+    def import_zip(self):
+        p=filedialog.askopenfilename(title="Importar entrega",filetypes=[("Proyecto ZIP","*.zip")])
+        if not p:return
+        try:
+            self.project_path=import_project_zip(Path(p),self.projects_dir);self.project=normalize_project(read_json(self.project_path))
+            self.selected_step=0 if self.project["steps"] else None;self.refresh_steps()
+            if self.selected_step is not None:self.load_step(0)
+            self.refresh_resources();self.status_text("Proyecto importado y descomprimido.")
+        except Exception as e:messagebox.showerror(APP_NAME,f"No se pudo importar:\n{e}")
+    def refresh_steps(self):
+        self.steps_list.delete(0,"end")
+        if not self.project:return
+        for i,s in enumerate(self.project["steps"],1):self.steps_list.insert("end",f"{i:02d}. {s.get('title') or 'Paso sin título'}")
+        if self.selected_step is not None and self.selected_step<self.steps_list.size():self.steps_list.selection_set(self.selected_step);self.steps_list.activate(self.selected_step)
+    def select_step(self,_=None):
+        sel=self.steps_list.curselection()
+        if not sel:return
+        if self.recorder:self.stop_recording()
+        self.commit_step();self.load_step(sel[0])
+    def load_step(self,i):
+        if not self.project or not 0<=i<len(self.project["steps"]):return
+        self.selected_step=i;s=self.project["steps"][i]
+        self.title_var.set(s.get("title",""));self.action_var.set(s.get("action",""));self.control_var.set(s.get("target_control",""))
+        self.message.delete("1.0","end");self.message.insert("1.0",s.get("message",""))
+        c=s.get("condition",{});self.advance_var.set(s.get("advance","manual"));self.condition_var.set("clic en control grabado" if c.get("type")=="recorded_event" else "manual")
+        self.next_var.set(s.get("next_step",""));loc=s.get("locator",{})
+        self.auto_id.set(loc.get("automation_id",""));self.locator_name.set(loc.get("name",""));self.control_type.set(loc.get("control_type",""));self.class_name.set(loc.get("class_name",""))
+        self.timeout.set(str(c.get("timeout_seconds",0)));st=s.get("style",{})
+        self.position.set(st.get("position","derecha"));self.x.set(float(st.get("x",.72)));self.y.set(float(st.get("y",.18)))
+        self.width.set(int(st.get("width",420)));self.height.set(int(st.get("height",250)));self.font.set(int(st.get("font_size",11)))
+        self.dim.set(bool(st.get("dim_background",False)));self.highlight.set(st.get("highlight","rectangle"));self.arrow.set(bool(st.get("arrow",False)))
+        self.refresh_events();self.refresh_resources();self.refresh_steps()
+    def commit_step(self):
+        if not self.project or self.selected_step is None:return
+        s=self.project["steps"][self.selected_step]
+        try:timeout=max(0,int(self.timeout.get() or 0))
+        except ValueError:timeout=0
+        s.update({"title":self.title_var.get().strip(),"message":self.message.get("1.0","end-1c"),"action":self.action_var.get().strip(),
+        "target_control":self.control_var.get().strip(),"advance":self.advance_var.get(),"next_step":self.next_var.get().strip(),
+        "condition":{"type":"recorded_event" if self.condition_var.get()=="clic en control grabado" else "manual",
+        "event_id":s.get("condition",{}).get("event_id",""),"timeout_seconds":timeout},
+        "locator":{"automation_id":self.auto_id.get().strip(),"name":self.locator_name.get().strip(),"control_type":self.control_type.get().strip(),"class_name":self.class_name.get().strip()},
+        "style":{"position":self.position.get(),"x":float(self.x.get()),"y":float(self.y.get()),"width":int(self.width.get()),"height":int(self.height.get()),
+        "font_size":int(self.font.get()),"dim_background":bool(self.dim.get()),"highlight":self.highlight.get(),"arrow":bool(self.arrow.get())}})
+        self.refresh_steps()
     def add_step(self):
-        if not self._require_project():
-            return
-        self._commit_step()
-        n = len(self.project["steps"]) + 1
-        step = {
-            "id": f"paso-{n:03d}", "title": f"Paso {n}", "message": "",
-            "action": "", "target_control": "", "position": "derecha",
-            "advance": "manual", "completion": "", "next_step": "",
-            "events": [], "resources": []
-        }
-        self.project["steps"].append(step)
-        self._refresh_steps()
-        self._load_step(n - 1)
-
+        if not self.require():return
+        self.commit_step();n=len(self.project["steps"])+1;self.project["steps"].append(make_step(n,f"Paso {n}","",""))
+        self.refresh_steps();self.load_step(n-1)
     def delete_step(self):
-        if not self._require_project() or self.selected_step is None:
-            return
-        if not messagebox.askyesno(APP_NAME, "¿Eliminar este paso y sus eventos?"):
-            return
-        self.project["steps"].pop(self.selected_step)
-        self.selected_step = min(self.selected_step, len(self.project["steps"]) - 1) if self.project["steps"] else None
-        self._refresh_steps()
-        if self.selected_step is not None:
-            self._load_step(self.selected_step)
-        else:
-            self._clear_editor()
-
-    def _clear_editor(self):
-        for var in (self.title_var, self.action_var, self.control_var, self.completion_var, self.next_var):
-            var.set("")
-        self.message_text.delete("1.0", "end")
-        self.event_info.configure(text="Sin eventos grabados.")
-
-    def move_step(self, direction):
-        if not self._require_project() or self.selected_step is None:
-            return
-        self._commit_step()
-        target = self.selected_step + direction
-        steps = self.project["steps"]
-        if not 0 <= target < len(steps):
-            return
-        steps[self.selected_step], steps[target] = steps[target], steps[self.selected_step]
-        self._refresh_steps()
-        self._load_step(target)
-
+        if not self.require() or self.selected_step is None:return
+        if not messagebox.askyesno(APP_NAME,"¿Eliminar este paso y sus eventos?"):return
+        self.project["steps"].pop(self.selected_step);self.selected_step=min(self.selected_step,len(self.project["steps"])-1) if self.project["steps"] else None
+        self.refresh_steps()
+        if self.selected_step is None:self.message.delete("1.0","end")
+        else:self.load_step(self.selected_step)
+    def move_step(self,d):
+        if not self.require() or self.selected_step is None:return
+        self.commit_step();j=self.selected_step+d
+        if not 0<=j<len(self.project["steps"]):return
+        a=self.project["steps"];a[self.selected_step],a[j]=a[j],a[self.selected_step];self.refresh_steps();self.load_step(j)
     def start_recording(self):
-        if not self._require_project() or self.selected_step is None:
-            return
-        if self.recorder:
-            messagebox.showinfo(APP_NAME, "Ya hay una grabación activa.")
-            return
-        self._commit_step()
-        step = self.project["steps"][self.selected_step]
+        if not self.require() or self.selected_step is None:return
+        if self.recorder:messagebox.showinfo(APP_NAME,"Ya hay una grabación activa.");return
+        self.commit_step()
         try:
-            self.recorder = ClickRecorder(lambda event: self.root.after(0, self._record_event, event))
-            self.recorder.start()
-            self._set_status("GRABANDO entradas globales. No escribas contraseñas ni datos privados. Detén la grabación al terminar.")
-            self.event_info.configure(text="Grabación activa…")
-        except Exception as exc:
-            self.recorder = None
-            messagebox.showerror("No se pudo grabar", str(exc))
-
-    def _record_event(self, event):
-        if not self.recorder or not self.project or self.selected_step is None:
-            return
-        self.project["steps"][self.selected_step].setdefault("events", []).append(event)
-        count = len(self.project["steps"][self.selected_step]["events"])
-        self.event_info.configure(text=f"Grabación activa · {count} eventos capturados")
-
+            self.recorder=InputRecorder(lambda e:self.root.after(0,self.record_event,e),record_keys=self.record_keys.get());self.recorder.start()
+            self.status_text("Grabando clics. El texto escrito nunca se registra.")
+        except Exception as e:self.recorder=None;messagebox.showerror(APP_NAME,str(e))
+    def record_event(self,e):
+        if self.recorder and self.project and self.selected_step is not None:
+            self.project["steps"][self.selected_step].setdefault("events",[]).append(e);self.refresh_events()
+    def toggle_recording(self):
+        if not self.recorder:return
+        if self.recorder.paused:self.recorder.resume();self.status_text("Grabación reanudada.")
+        else:self.recorder.pause();self.status_text("Grabación pausada.")
     def stop_recording(self):
-        if not self.recorder:
-            return
-        self.recorder.stop()
-        self.recorder = None
-        self._set_status("Grabación detenida. Revisa los eventos antes de exportar.")
-        if self.project and self.selected_step is not None:
-            self.event_info.configure(text=f"{len(self.project['steps'][self.selected_step].get('events', []))} eventos grabados")
-
-    def show_events(self):
-        if not self._require_project() or self.selected_step is None:
-            return
-        events = self.project["steps"][self.selected_step].get("events", [])
-        win = tk.Toplevel(self.root)
-        win.title("Eventos grabados")
-        win.geometry("650x420")
-        text = tk.Text(win, wrap="none")
-        text.pack(fill="both", expand=True)
-        text.insert("1.0", json.dumps(events, ensure_ascii=False, indent=2))
-        text.configure(state="disabled")
-
+        if self.recorder:self.recorder.stop();self.recorder=None;self.status_text("Grabación detenida.");self.refresh_events()
+    def refresh_events(self):
+        if not hasattr(self,"events"):return
+        self.events.delete(*self.events.get_children())
+        if not self.project or self.selected_step is None:return
+        for e in self.project["steps"][self.selected_step].get("events",[]):
+            el=e.get("element",{});self.events.insert("","end",iid=e["id"],values=(e.get("type"),e.get("t"),e.get("window",{}).get("title",""),el.get("name") or el.get("automation_id") or el.get("control_type","")))
+    def use_event(self):
+        if not self.require() or self.selected_step is None:return
+        sel=self.events.selection()
+        if not sel:return
+        eid=sel[0];s=self.project["steps"][self.selected_step];e=next((x for x in s.get("events",[]) if x.get("id")==eid),None)
+        if not e:return
+        el=e.get("element",{});self.auto_id.set(el.get("automation_id",""));self.locator_name.set(el.get("name",""))
+        self.control_type.set(el.get("control_type",""));self.class_name.set(el.get("class_name",""))
+        self.condition_var.set("clic en control grabado");self.advance_var.set("al detectar acción");s.setdefault("condition",{})["event_id"]=eid
+        self.commit_step();self.status_text("Evento asociado a la condición de avance.")
+    def delete_event(self):
+        if not self.require() or self.selected_step is None:return
+        sel=self.events.selection()
+        if not sel:return
+        eid=sel[0];s=self.project["steps"][self.selected_step];s["events"]=[e for e in s.get("events",[]) if e.get("id")!=eid]
+        if s.get("condition",{}).get("event_id")==eid:s["condition"].update({"type":"manual","event_id":""})
+        self.refresh_events()
+    def add_resources(self):
+        if not self.require():return
+        paths=filedialog.askopenfilenames(title="Añadir fotografías y recursos",filetypes=[("Imágenes y documentos","*.jpg *.jpeg *.png *.webp *.bmp *.gif *.tif *.tiff *.heic *.heif *.avif *.pdf *.txt"),("Todos","*.*")])
+        if not paths:return
+        cat=simpledialog.askstring("Categoría","Categoría para los archivos:",initialvalue="BASE")
+        if not cat:return
+        cat=cat.strip().upper()
+        if cat not in CATEGORIES:messagebox.showerror(APP_NAME,"Categoría no reconocida.");return
+        folder=self.tests_dir/cat;folder.mkdir(parents=True,exist_ok=True)
+        for raw in paths:
+            src=Path(raw)
+            if src.suffix.lower() not in RESOURCE_EXTENSIONS:continue
+            dst=folder/src.name
+            if src.resolve()!=dst.resolve():
+                if dst.exists():dst=folder/f"{src.stem}_{int(time.time()*1000)}{src.suffix}"
+                shutil.copy2(src,dst)
+            rel=dst.relative_to(self.tests_dir).as_posix()
+            if not any(r.get("path")==rel for r in self.project.setdefault("resources",[])):
+                self.project["resources"].append({"id":f"recurso-{len(self.project['resources'])+1:04d}","category":cat,"path":rel,"include_in_export":True})
+            if self.selected_step is not None:
+                refs=self.project["steps"][self.selected_step].setdefault("resources",[])
+                if rel not in refs:refs.append(rel)
+        self.refresh_resources();self.status_text(f"Recursos añadidos a {cat}.")
+    def refresh_resources(self):
+        if not hasattr(self,"resources"):return
+        self.resources.delete(*self.resources.get_children())
+        if self.project:
+            for r in self.project.get("resources",[]):
+                p=r.get("path","");self.resources.insert("","end",iid=p,values=(r.get("category","OTROS"),Path(p).name,"Sí" if r.get("include_in_export",True) else "No"))
+    def toggle_resource(self):
+        if not self.require():return
+        sel=self.resources.selection()
+        if not sel:return
+        for r in self.project.get("resources",[]):
+            if r.get("path")==sel[0]:r["include_in_export"]=not r.get("include_in_export",True)
+        self.refresh_resources()
+    def remove_resource(self):
+        if not self.require():return
+        sel=self.resources.selection()
+        if not sel:return
+        p=sel[0];self.project["resources"]=[r for r in self.project.get("resources",[]) if r.get("path")!=p]
+        for s in self.project["steps"]:s["resources"]=[x for x in s.get("resources",[]) if x!=p]
+        self.refresh_resources()
+    def open_resource(self,_=None):
+        sel=self.resources.selection()
+        if sel:
+            p=self.tests_dir/sel[0]
+            if p.is_file():
+                try:os.startfile(p)
+                except Exception:messagebox.showinfo(APP_NAME,str(p))
+    def open_tests(self):
+        self.tests_dir.mkdir(parents=True,exist_ok=True)
+        try:os.startfile(self.tests_dir)
+        except Exception:messagebox.showinfo(APP_NAME,str(self.tests_dir))
+    def backup(self):
+        if self.project_path and self.project_path.is_file():
+            self.backups_dir.mkdir(parents=True,exist_ok=True)
+            stamp=datetime.now().strftime("%Y%m%d-%H%M%S")
+            shutil.copy2(self.project_path,self.backups_dir/f"{self.project_path.stem}_{stamp}.json")
+    def save(self):
+        if not self.require():return
+        self.commit_step()
+        if self.project_path is None:
+            p=filedialog.asksaveasfilename(title="Guardar proyecto editable",initialdir=self.projects_dir,initialfile=safe_name(self.project.get("name","tutorial"))+".json",defaultextension=".json",filetypes=[("Proyecto JSON","*.json")])
+            if not p:return
+            self.project_path=Path(p)
+        self.backup();self.project["updated_at"]=datetime.now().astimezone().isoformat(timespec="seconds");self.project["target_executable"]=self.target_exe
+        atomic_json(self.project_path,self.project);self.status_text(f"Guardado: {self.project_path}")
     def settings(self):
-        win = tk.Toplevel(self.root)
-        win.title("Ajustes del Generador")
-        win.geometry("760x310")
-        win.transient(self.root)
-        frame = ttk.Frame(win, padding=18)
-        frame.pack(fill="both", expand=True)
-        project_var = tk.StringVar(value=str(self.projects_dir))
-        tests_var = tk.StringVar(value=str(self.tests_dir))
-        exe_var = tk.StringVar(value=self.target_exe)
-
-        def folder_row(label, var):
-            row = ttk.Frame(frame)
-            row.pack(fill="x", pady=8)
-            ttk.Label(row, text=label, width=24).pack(side="left")
-            ttk.Entry(row, textvariable=var).pack(side="left", fill="x", expand=True, padx=8)
-            ttk.Button(row, text="Elegir…", command=lambda: var.set(filedialog.askdirectory() or var.get())).pack(side="right")
-
-        folder_row("Carpeta de proyectos", project_var)
-        folder_row("Carpeta de pruebas", tests_var)
-        row = ttk.Frame(frame)
-        row.pack(fill="x", pady=8)
-        ttk.Label(row, text="Cambiador.exe", width=24).pack(side="left")
-        ttk.Entry(row, textvariable=exe_var).pack(side="left", fill="x", expand=True, padx=8)
-        ttk.Button(row, text="Buscar…", command=lambda: exe_var.set(filedialog.askopenfilename(filetypes=[("Cambiador.exe", "Cambiador.exe"), ("Ejecutables", "*.exe")]) or exe_var.get())).pack(side="right")
-
+        win=tk.Toplevel(self.root);win.title("Ajustes del Generador");win.geometry("820x360");win.transient(self.root)
+        frame=ttk.Frame(win,padding=18);frame.pack(fill="both",expand=True)
+        vs={"projects_dir":tk.StringVar(value=str(self.projects_dir)),"tests_dir":tk.StringVar(value=str(self.tests_dir)),"backups_dir":tk.StringVar(value=str(self.backups_dir)),"target_exe":tk.StringVar(value=self.target_exe)}
+        for key,label in [("projects_dir","Carpeta de proyectos"),("tests_dir","Carpeta de pruebas"),("backups_dir","Copias de seguridad")]:
+            row=ttk.Frame(frame);row.pack(fill="x",pady=7);ttk.Label(row,text=label,width=23).pack(side="left")
+            ttk.Entry(row,textvariable=vs[key]).pack(side="left",fill="x",expand=True,padx=8)
+            ttk.Button(row,text="Elegir…",command=lambda v=vs[key]:v.set(filedialog.askdirectory() or v.get())).pack(side="right")
+        row=ttk.Frame(frame);row.pack(fill="x",pady=7);ttk.Label(row,text="Cambiador.exe",width=23).pack(side="left")
+        ttk.Entry(row,textvariable=vs["target_exe"]).pack(side="left",fill="x",expand=True,padx=8)
+        ttk.Button(row,text="Buscar…",command=lambda:vs["target_exe"].set(filedialog.askopenfilename(filetypes=[("Ejecutable","*.exe")]) or vs["target_exe"].get())).pack(side="right")
         def save_settings():
-            self.projects_dir = Path(project_var.get()).expanduser()
-            self.tests_dir = Path(tests_var.get()).expanduser()
-            self.target_exe = exe_var.get().strip()
-            self.config = {"projects_dir": str(self.projects_dir), "tests_dir": str(self.tests_dir), "target_exe": self.target_exe}
-            write_json(CONFIG_PATH, self.config)
-            self._ensure_folders()
-            self._refresh_resources()
-            if self.project:
-                self.project["target_executable"] = self.target_exe
-            win.destroy()
-            self._set_status("Ajustes guardados.")
-
-        ttk.Button(frame, text="Guardar ajustes", command=save_settings).pack(anchor="e", pady=(12, 0))
-
-    def _refresh_resources(self):
-        # Crea la estructura de clasificación sin alterar archivos existentes.
-        for category in CATEGORIES:
-            (self.tests_dir / category).mkdir(parents=True, exist_ok=True)
-
-    def attach_resource(self):
-        if not self._require_project() or self.selected_step is None:
-            return
-        path = filedialog.askopenfilename(title="Añadir recurso al paso", initialdir=self.tests_dir,
-                                          filetypes=[("Imágenes y recursos", "*.jpg *.jpeg *.png *.webp *.bmp *.gif *.tif *.tiff *.heic *.heif *.avif *.pdf *.txt"), ("Todos", "*.*")])
-        if not path:
-            return
-        source = Path(path)
-        category = simpledialog.askstring("Clasificar recurso", "Categoría (BASE, ROPA, PEINADO, UÑAS, POSE, FONDO, ACCESORIOS u OTROS):", initialvalue="BASE")
-        if not category:
-            return
-        category = category.strip().upper()
-        if category not in CATEGORIES:
-            messagebox.showerror(APP_NAME, "Categoría no reconocida.")
-            return
-        dest_dir = self.tests_dir / category
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        dest = dest_dir / source.name
-        if source.resolve() != dest.resolve():
-            if dest.exists():
-                dest = dest_dir / f"{source.stem}_{int(time.time())}{source.suffix}"
-            shutil.copy2(source, dest)
-        rel = dest.relative_to(self.tests_dir).as_posix()
-        item = {"category": category, "path": rel, "include_in_export": True}
-        self.project.setdefault("resources", []).append(item)
-        self.project["steps"][self.selected_step].setdefault("resources", []).append(rel)
-        self.event_info.configure(text=f"Recurso añadido: {category} · {dest.name}")
-
+            self.projects_dir=Path(vs["projects_dir"].get()).expanduser();self.tests_dir=Path(vs["tests_dir"].get()).expanduser()
+            self.backups_dir=Path(vs["backups_dir"].get()).expanduser();self.target_exe=vs["target_exe"].get().strip()
+            atomic_json(CONFIG_PATH,{k:v.get() for k,v in vs.items()});ensure_dirs(self.projects_dir,self.tests_dir,self.backups_dir)
+            if self.project:self.project["target_executable"]=self.target_exe
+            win.destroy();self.status_text("Ajustes guardados.")
+        ttk.Button(frame,text="Guardar ajustes",command=save_settings).pack(anchor="e",pady=(12,0))
     def test(self):
-        if not self._require_project():
-            return
-        self._commit_step()
-        target = self.target_exe or self.project.get("target_executable", "")
-        if target and Path(target).is_file():
-            try:
-                subprocess.Popen([target], cwd=str(Path(target).parent))
-            except Exception as exc:
-                messagebox.showerror(APP_NAME, f"No se pudo abrir Cambiador:\n{exc}")
-                return
-        elif target:
-            messagebox.showwarning(APP_NAME, "La ruta configurada de Cambiador no existe. Se abrirá el panel de prueba sin iniciar la aplicación.")
-        else:
-            messagebox.showinfo(APP_NAME, "Configura Cambiador.exe en Ajustes para abrir la aplicación real. Se abrirá el panel de prueba.")
-        GuideWindow(self.root, self.project)
-
+        if not self.require():return
+        self.commit_step();errors,warnings=validate_project(self.project)
+        if errors:messagebox.showerror("No se puede probar","\n".join(errors));return
+        if warnings and not messagebox.askyesno("Avisos","Hay avisos:\n\n"+"\n".join(warnings)+"\n\n¿Probar igualmente?"):return
+        target=self.target_exe or self.project.get("target_executable","")
+        if target:
+            p=Path(target)
+            if p.is_file():
+                try:subprocess.Popen([str(p)],cwd=str(p.parent))
+                except Exception as e:messagebox.showerror(APP_NAME,f"No se pudo abrir Cambiador:\n{e}");return
+            else:messagebox.showwarning(APP_NAME,"La ruta de Cambiador no existe. Se abrirá solo el panel de prueba.")
+        GuideWindow(self.root,self.project)
     def export(self):
-        if not self._require_project():
-            return
-        self._commit_step()
-        if self.recorder:
-            self.stop_recording()
-        if not self.project_path:
-            messagebox.showinfo(APP_NAME, "Guarda primero el proyecto.")
-            return
-        output = filedialog.asksaveasfilename(title="Preparar entrega del tutorial", initialdir=self.projects_dir,
-                                               initialfile=self._safe_name(self.project.get("name", "tutorial")) + "_entrega.zip",
-                                               defaultextension=".zip", filetypes=[("Archivo ZIP", "*.zip")])
-        if not output:
-            return
-        project_copy = json.loads(json.dumps(self.project))
-        project_copy["updated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
-        included = []
-        for resource in project_copy.get("resources", []):
-            if not resource.get("include_in_export", True):
-                continue
-            rel = Path(resource.get("path", ""))
-            source = (self.tests_dir / rel).resolve()
-            try:
-                source.relative_to(self.tests_dir.resolve())
-            except ValueError:
-                continue
-            if source.is_file():
-                included.append((resource, source))
-        manifest = {
-            "format": "vickia-tutorial-project",
-            "format_version": 1,
-            "application": "Cambiador",
-            "project_name": project_copy.get("name", ""),
-            "created_at": project_copy.get("created_at"),
-            "exported_at": datetime.now().astimezone().isoformat(timespec="seconds"),
-            "files": ["tutorial.json", "manifest.json"] + [f"recursos/{r['path']}" for r, _ in included],
-            "notes": ["No se incluye Cambiador.exe.", "Los eventos globales son referencias de grabación; la prueba guiada actual avanza manualmente."]
-        }
-        try:
-            with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
-                archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
-                archive.writestr("tutorial.json", json.dumps(project_copy, ensure_ascii=False, indent=2))
-                for resource, source in included:
-                    archive.write(source, f"recursos/{resource['path']}")
-            self._set_status(f"Entrega preparada: {output}")
-            messagebox.showinfo(APP_NAME, f"ZIP creado correctamente:\n{output}\n\nRecursos incluidos: {len(included)}")
-        except Exception as exc:
-            messagebox.showerror(APP_NAME, f"No se pudo crear el ZIP:\n{exc}")
+        if not self.require():return
+        self.commit_step()
+        if self.recorder:self.stop_recording()
+        errors,warnings=validate_project(self.project)
+        if errors:messagebox.showerror("No se puede exportar","\n".join(errors));return
+        if warnings and not messagebox.askyesno("Avisos","Hay avisos:\n\n"+"\n".join(warnings)+"\n\n¿Exportar igualmente?"):return
+        out=filedialog.asksaveasfilename(title="Preparar entrega",initialdir=self.projects_dir,initialfile=safe_name(self.project.get("name","tutorial"))+"_entrega.zip",defaultextension=".zip",filetypes=[("Proyecto ZIP","*.zip")])
+        if not out:return
+        try:export_project(self.project,self.tests_dir,Path(out));self.status_text(f"ZIP creado: {out}");messagebox.showinfo(APP_NAME,f"ZIP creado correctamente:\n{out}\n\nEl proyecto original no se modifica.")
+        except Exception as e:messagebox.showerror(APP_NAME,f"No se pudo exportar:\n{e}")
+    def close_app(self):
+        if self.recorder:self.stop_recording()
+        self.root.destroy()
 
-
-if __name__ == "__main__":
-    root = tk.Tk()
-    app = TutorialGenerator(root)
-    root.mainloop()
+if __name__=="__main__":
+    root=tk.Tk();app=TutorialGenerator(root);root.mainloop()
