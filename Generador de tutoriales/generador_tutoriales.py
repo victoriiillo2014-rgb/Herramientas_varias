@@ -194,7 +194,7 @@ class GuideWindow:
             if candidate:branch_event_ids.append(candidate)
         trigger_events=[e for e in step.get("events",[]) if e.get("type")=="click" and
                         ((cond.get("type")=="recorded_event" and e.get("id")==eid) or e.get("id") in branch_event_ids)]
-        if trigger_events:
+        if trigger_events and step.get("advance") == "al detectar acción":
             try:
                 from pynput import mouse
                 def click(px,py,button,pressed):
@@ -210,7 +210,7 @@ class GuideWindow:
             except Exception: self.listener=None
         try:timeout=max(0,int(cond.get("timeout_seconds",0) or 0))
         except (TypeError,ValueError):timeout=0
-        if timeout:
+        if timeout and step.get("advance") == "al detectar acción":
             self.timeout_job=self.master.after(timeout*1000,lambda:self.advance("timeout"))
     def back(self): self.index=max(0,self.index-1);self.render()
     def next(self): self.advance("manual")
