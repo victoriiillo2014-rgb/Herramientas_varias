@@ -329,11 +329,13 @@ class TutorialGenerator:
         self.auto_id=tk.StringVar();self.locator_name=tk.StringVar();self.control_type=tk.StringVar();self.class_name=tk.StringVar();self.timeout=tk.StringVar(value="0");self.timeout_action_var=tk.StringVar(value="avanzar")
         self.combo(self.behavior_tab,"Cómo avanza el tutorial",self.advance_var,("manual","al detectar acción"))
         self.combo(self.behavior_tab,"Condición de finalización",self.condition_var,("manual","clic en control grabado"))
-        self.field(self.behavior_tab,"Siguiente paso (ID; vacío = siguiente; 'fin' = terminar)",self.next_var)
+        ttk.Label(self.behavior_tab,text="Al terminar este paso, continuar con").pack(anchor="w",pady=(8,3))
+        self.next_choice=tk.StringVar(value="Continuar en orden")
+        self.next_combo=ttk.Combobox(self.behavior_tab,textvariable=self.next_choice,state="readonly")
+        self.next_combo.pack(fill="x")
         ttk.Separator(self.behavior_tab).pack(fill="x",pady=12)
         ttk.Label(self.behavior_tab,text="Selector de control (se rellena desde un evento grabado)").pack(anchor="w")
-        self.field(self.behavior_tab,"Automation ID",self.auto_id);self.field(self.behavior_tab,"Nombre UI Automation",self.locator_name)
-        self.field(self.behavior_tab,"Tipo de control",self.control_type);self.field(self.behavior_tab,"Clase de ventana",self.class_name)
+        ttk.Label(self.behavior_tab,text="Los datos técnicos del control se detectan y guardan automáticamente al grabar. No tienes que rellenarlos.",wraplength=620).pack(anchor="w",pady=6)
         self.field(self.behavior_tab,"Tiempo límite en segundos (0 = sin límite)",self.timeout)
         self.combo(self.behavior_tab,"Al vencer el tiempo",self.timeout_action_var,("avanzar","esperar"))
         ttk.Label(self.behavior_tab,text="Ramas del tutorial",font=("Segoe UI",10,"bold")).pack(anchor="w",pady=(10,4))
@@ -456,7 +458,7 @@ class TutorialGenerator:
         self.title_var.set(s.get("title",""));self.action_var.set(s.get("action",""));self.control_var.set(s.get("target_control",""))
         self.message.delete("1.0","end");self.message.insert("1.0",s.get("message",""))
         c=s.get("condition",{});self.advance_var.set(s.get("advance","manual"));self.condition_var.set("clic en control grabado" if c.get("type")=="recorded_event" else "manual")
-        self.next_var.set(s.get("next_step",""));loc=s.get("locator",{})
+        self.next_var.set(s.get("next_step",""));self.refresh_next_choices();loc=s.get("locator",{})
         self.auto_id.set(loc.get("automation_id",""));self.locator_name.set(loc.get("name",""));self.control_type.set(loc.get("control_type",""));self.class_name.set(loc.get("class_name",""))
         self.timeout.set(str(c.get("timeout_seconds",0)));self.timeout_action_var.set(c.get("timeout_action","avanzar"))
         self.branch_rows=list(s.get("branches",[]));self.refresh_branches()
@@ -470,6 +472,10 @@ class TutorialGenerator:
         s=self.project["steps"][self.selected_step]
         try:timeout=max(0,int(self.timeout.get() or 0))
         except ValueError:timeout=0
+        choice=self.next_choice.get() if hasattr(self,"next_choice") else "Continuar en orden"
+        if choice=="Finalizar tutorial":self.next_var.set("fin")
+        elif choice=="Continuar en orden":self.next_var.set("")
+        else:self.next_var.set(self._next_choice_map.get(choice,""))
         s.update({"title":self.title_var.get().strip(),"message":self.message.get("1.0","end-1c"),"action":self.action_var.get().strip(),
         "target_control":self.control_var.get().strip(),"advance":self.advance_var.get(),"next_step":self.next_var.get().strip(),
         "condition":{"type":"recorded_event" if self.condition_var.get()=="clic en control grabado" else "manual",
@@ -479,6 +485,21 @@ class TutorialGenerator:
         "style":{"position":self.position.get(),"x":float(self.x.get()),"y":float(self.y.get()),"width":int(self.width.get()),"height":int(self.height.get()),
         "font_size":int(self.font.get()),"dim_background":bool(self.dim.get()),"highlight":self.highlight.get(),"arrow":bool(self.arrow.get())}})
         self.refresh_steps()
+    def refresh_next_choices(self):
+        if not hasattr(self,"next_combo") or not self.project:return
+        options=["Continuar en orden","Finalizar tutorial"];mapping={}
+        for i,item in enumerate(self.project.get("steps",[]),1):
+            title=f"{i:02d} · {item.get('title') or 'Paso sin título'}"
+            options.append(title);mapping[title]=item.get("id","")
+        self._next_choice_map=mapping
+        self.next_combo.configure(values=options)
+        current=self.next_var.get().strip()
+        if current.lower() in {"fin","end"}:self.next_choice.set("Finalizar tutorial")
+        elif not current:self.next_choice.set("Continuar en orden")
+        else:
+            label=next((name for name,step_id in mapping.items() if step_id==current),"Continuar en orden")
+            self.next_choice.set(label)
+
     def _read_branches(self,step):
         return list(getattr(self,"branch_rows",step.get("branches",[])))
 
