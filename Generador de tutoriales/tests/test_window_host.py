@@ -1,6 +1,6 @@
 import unittest
 
-from window_host import descendant_process_ids, window_candidate_score
+from window_host import descendant_process_ids, same_install_directory, window_candidate_score
 
 
 class ProcessTreeTests(unittest.TestCase):
@@ -23,6 +23,10 @@ class WindowCandidateTests(unittest.TestCase):
         root = window_candidate_score(100, 100, True, "Cambiador", 500000, "TkTopLevel")
         helper = window_candidate_score(200, 100, True, "Cambiador", 500000, "TkTopLevel")
         self.assertGreater(root, helper)
+
+    def test_same_install_directory_accepts_existing_helper_process(self):
+        self.assertTrue(same_install_directory(r"C:\\Apps\\Cambiador\\Internal\\CambiadorUI.exe", r"C:\\Apps\\Cambiador\\Cambiador.exe"))
+        self.assertFalse(same_install_directory(r"C:\\Other\\CambiadorUI.exe", r"C:\\Apps\\Cambiador\\Cambiador.exe"))
 
     def test_ownerless_main_window_is_preferred(self):
         main = window_candidate_score(100, 100, True, "Cambiador", 500000, "TkTopLevel")
