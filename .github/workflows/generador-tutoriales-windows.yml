@@ -41,7 +41,7 @@ jobs:
       - name: Comprobar sintaxis y modelo
         working-directory: "Generador de tutoriales"
         run: |
-          python -m py_compile generador_tutoriales.py core.py recorder.py window_host.py
+          python -m py_compile generador_tutoriales.py core.py recorder.py window_host.py qt_window_bridge.py
           python -m py_compile runtime_check.py
           python -c "from runtime_check import run_runtime_check; raise SystemExit(run_runtime_check())"
           python -c "from window_host import EmbeddedApplicationHost; assert EmbeddedApplicationHost.supported(); print('Alojamiento Win32 disponible')"
