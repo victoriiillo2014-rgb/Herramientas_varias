@@ -753,7 +753,7 @@ class TutorialGenerator:
             self.embedded_host.launch(path)
             self.target_exe=path;self.app_path_var.set(path);self._attach_attempts=0
             self.host_status.configure(text=f"Abriendo {Path(path).name}…")
-            self.root.after(500,self._try_attach_application)
+            self.root.after(250,self._try_attach_application)
         except Exception as exc:
             self.embedded_host=None;self.host_status.configure(text="No se pudo cargar la aplicación.")
             messagebox.showerror(APP_NAME,f"No se pudo abrir la aplicación:\n{exc}")
