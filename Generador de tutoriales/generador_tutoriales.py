@@ -206,7 +206,8 @@ class GuideWindow:
                         break
                 self.listener=mouse.Listener(on_click=click);self.listener.start()
             except Exception: self.listener=None
-        timeout=max(0,int(cond.get("timeout_seconds",0) or 0))
+        try:timeout=max(0,int(cond.get("timeout_seconds",0) or 0))
+        except (TypeError,ValueError):timeout=0
         if timeout:
             self.timeout_job=self.master.after(timeout*1000,lambda:self.advance("timeout"))
     def back(self): self.index=max(0,self.index-1);self.render()
