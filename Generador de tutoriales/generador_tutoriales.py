@@ -774,9 +774,23 @@ class TutorialGenerator:
             # la interfaz en un proceso hijo. Sigue buscando mientras quede algún hijo.
             process_tree = host.process_ids() if host.process else set()
             root_alive = bool(host.process and host.process.poll() is None)
-            if self._attach_attempts<120 and (root_alive or len(process_tree)>1):
+            # Mantiene la búsqueda durante 30 s incluso si el EXE actúa como
+            # lanzador de una instancia ya abierta y termina inmediatamente.
+            # En ese caso la ventana puede pertenecer a un PID ajeno al árbol
+            # recién creado, pero sí al mismo ejecutable local.
+            if self._attach_attempts<120:
+                self.host_status.configure(
+                    text=f"Buscando la ventana de Cambiador… ({self._attach_attempts}/120)"
+                )
                 self.root.after(250,self._try_attach_application);return
-            raise RuntimeError("Windows no ha proporcionado una ventana principal integrable. La aplicación puede usar un lanzador o una ventana especial.")
+            report = host.window_scan_report() if hasattr(host,"window_scan_report") else ""
+            detail = (
+                "Windows no ha proporcionado una ventana principal integrable tras 30 segundos. "
+                "Puede que la aplicación use un proceso auxiliar, una instancia única o privilegios distintos."
+            )
+            if report:
+                detail += "\\n\\n" + report
+            raise RuntimeError(detail)
         except Exception as exc:
             self.host_status.configure(text="No se pudo integrar la ventana. Puedes volver a intentarlo.")
             messagebox.showwarning(APP_NAME,str(exc))
