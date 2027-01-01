@@ -13,9 +13,11 @@ Aplicación independiente para diseñar, probar y exportar tutoriales guiados de
 - Editor por pestañas: contenido, acciones/avance, apariencia, grabación y recursos.
 - Grabación de clics con coordenadas de pantalla y relativas a ventana, ventana activa y, cuando Windows lo permite, Automation ID, nombre, tipo y rectángulo del control.
 - Por privacidad no se almacena texto escrito. La opción de teclas solo registra teclas especiales no imprimibles.
-- Posición, tamaño y tipografía del panel; panel arrastrable durante la prueba.
+- Posición, tamaño y tipografía del panel; previsualización esquemática de Cambiador con tarjeta arrastrable y guardado de posición.
+- Flecha orientativa desde el panel hasta el control resaltado.
+- Temporizadores de paso y navegación por ramas `manual`, `timeout`, `event:<id>` y `default`, con destino por ID de paso o `fin`.
 - Resaltado de zona grabada y oscurecimiento opcional durante la prueba.
-- Avance manual o por clic en el área de un evento grabado.
+- Avance manual o por clic en el área de eventos grabados; ramas condicionales y tiempo límite conectados al recorrido.
 - Recursos múltiples, categorías e inclusión selectiva en ZIP.
 - Importación segura de ZIP, manifiesto con hashes SHA-256 y copias de seguridad automáticas.
 
