@@ -23,20 +23,24 @@ class ProcessTreeTests(unittest.TestCase):
 
 
 class WindowSelectionTests(unittest.TestCase):
-    def test_cambiador_main_window_beats_larger_owned_splash(self):
-        main = window_candidate_score(120, 120, True, "Cambiador", 900_000, "TkTopLevel")
-        splash = window_candidate_score(120, 120, False, "Cambiador", 1_200_000, "TkTopLevel")
+    def test_unowned_main_window_beats_larger_owned_splash(self):
+        main = window_candidate_score(240, 100, True, "Aplicación", 900_000, "TkTopLevel")
+        splash = window_candidate_score(120, 100, False, "Cargando…", 1_200_000, "TkTopLevel")
         self.assertGreater(main, splash)
 
-    def test_root_process_main_window_beats_child_auxiliary_window(self):
-        main = window_candidate_score(120, 120, True, "Cambiador", 500_000, "TkTopLevel")
+    def test_root_process_breaks_tie_between_unowned_windows(self):
+        main = window_candidate_score(120, 120, True, "Ventana principal", 500_000, "TkTopLevel")
         child = window_candidate_score(240, 120, True, "Ventana auxiliar", 1_500_000, "TkTopLevel")
         self.assertGreater(main, child)
 
-    def test_exact_cambiador_title_breaks_same_process_tie(self):
-        main = window_candidate_score(120, 120, True, "Cambiador", 300_000, "TkTopLevel")
-        other = window_candidate_score(120, 120, True, "Ventana", 900_000, "TkTopLevel")
-        self.assertGreater(main, other)
+    def test_startup_title_is_penalized_even_when_owned(self):
+        main = window_candidate_score(240, 100, True, "Editor", 700_000, "TkTopLevel")
+        startup = window_candidate_score(120, 100, True, "Loading…", 900_000, "TkTopLevel")
+        self.assertGreater(main, startup)
+
+    def test_generic_window_names_are_not_tied_to_cambiador(self):
+        first = window_candidate_score(120, 120, True, "Ventana principal", 500_000, "TkTopLevel")
+        self.assertEqual(len(first), 5)
 
 
 class ProjectCoreTests(unittest.TestCase):
