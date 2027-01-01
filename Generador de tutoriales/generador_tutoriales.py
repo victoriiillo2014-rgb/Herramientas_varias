@@ -754,7 +754,7 @@ class TutorialGenerator:
             self.embedded_host.launch(path)
             self.target_exe=path;self.app_path_var.set(path);self._attach_attempts=0
             self.host_status.configure(text=f"Abriendo {Path(path).name}…")
-            self.root.after(250,self._try_attach_application)
+            self.root.after(100,self._try_attach_application)
         except Exception as exc:
             self.embedded_host=None;self.host_status.configure(text="No se pudo cargar la aplicación.")
             messagebox.showerror(APP_NAME,f"No se pudo abrir la aplicación:\n{exc}")
@@ -776,9 +776,9 @@ class TutorialGenerator:
             # lanzador de una instancia ya abierta y termina inmediatamente.
             # En ese caso la ventana puede pertenecer a un PID ajeno al árbol
             # recién creado, pero sí al mismo ejecutable local.
-            if self._attach_attempts<120:
+            if self._attach_attempts<300:
                 self.host_status.configure(
-                    text=f"Buscando la ventana de Cambiador… ({self._attach_attempts}/120)"
+                    text=f"Siguiendo PID y buscando la ventana real… ({self._attach_attempts}/300)"
                 )
                 self.root.after(250,self._try_attach_application);return
             report = host.window_scan_report() if hasattr(host,"window_scan_report") else ""
