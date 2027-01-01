@@ -8,7 +8,10 @@ from pathlib import Path
 
 def descendant_process_ids(root_pid, process_rows):
     """Devuelve el PID raíz y todos sus descendientes a partir de pares (PID, PID padre)."""
-    accepted = {int(root_pid)}
+    if isinstance(root_pid, (set, list, tuple, frozenset)):
+        accepted = {int(pid) for pid in root_pid}
+    else:
+        accepted = {int(root_pid)}
     rows = [(int(pid), int(parent)) for pid, parent in process_rows]
     changed = True
     while changed:
@@ -45,6 +48,7 @@ class EmbeddedApplicationHost:
     def __init__(self, container):
         self.container = container
         self.process = None
+        self._known_process_ids = set()
         self.hwnd = None
         self._old_parent = None
         self._old_style = None
@@ -80,6 +84,7 @@ class EmbeddedApplicationHost:
         if self.process and self.process.poll() is None:
             raise RuntimeError("Ya hay una aplicación abierta en el espacio de trabajo.")
         self.process = subprocess.Popen([str(path)], cwd=str(path.parent))
+        self._known_process_ids = {int(self.process.pid)}
         return self.process.pid
 
     def process_ids(self):
@@ -87,8 +92,10 @@ class EmbeddedApplicationHost:
         if not self.process:
             return set()
         root_pid = int(self.process.pid)
+        known = set(self._known_process_ids) or {root_pid}
         if not self.supported():
-            return {root_pid}
+            self._known_process_ids = known
+            return known
         try:
             import ctypes
             from ctypes import wintypes
@@ -116,7 +123,7 @@ class EmbeddedApplicationHost:
             kernel32.CloseHandle.restype = wintypes.BOOL
             snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
             if not snapshot or snapshot == INVALID_HANDLE_VALUE:
-                return {root_pid}
+                return known
             try:
                 entry = PROCESSENTRY32W()
                 entry.dwSize = ctypes.sizeof(entry)
@@ -126,11 +133,16 @@ class EmbeddedApplicationHost:
                         rows.append((int(entry.th32ProcessID), int(entry.th32ParentProcessID)))
                         if not kernel32.Process32NextW(snapshot, ctypes.byref(entry)):
                             break
-                return descendant_process_ids(root_pid, rows)
+                # Conserva los procesos secundarios ya observados aunque el lanzador
+                # termine y Windows los reasigne a otro proceso padre.
+                known.update(descendant_process_ids(known, rows))
+                self._known_process_ids = known
+                return known
             finally:
                 kernel32.CloseHandle(snapshot)
         except Exception:
-            return {root_pid}
+            self._known_process_ids = known
+            return known
 
     def find_main_window(self):
         if not self.process:
@@ -288,6 +300,7 @@ class EmbeddedApplicationHost:
             return
         descendants = self.process_ids() - {int(process.pid)} if terminate else set()
         self.process = None
+        self._known_process_ids.clear()
         if not terminate:
             return
 
