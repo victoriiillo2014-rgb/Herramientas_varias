@@ -1,27 +1,31 @@
-# Generador de tutoriales
+# Generador de tutoriales VickIA
 
-Aplicación independiente para diseñar, probar y exportar tutoriales guiados de Cambiador.
+Aplicación independiente para diseñar, probar y exportar tutoriales guiados de **Cambiador**. No depende del Launcher VickIA y no modifica Cambiador.
 
-## Primera versión
+## Estructura
+- `generador_tutoriales.py`: interfaz gráfica y editor visual.
+- `core.py`: modelo de proyecto, validación, importación/exportación segura y manifiesto.
+- `recorder.py`: grabación de eventos y lectura opcional de controles UI Automation.
+- `Configuracion/`, `Proyectos/`, `Carpeta de pruebas/`, `Copias de seguridad/`, `Diseños/` y `Modelos_Prompts/`: datos y recursos propios.
 
-- Crear, abrir y guardar proyectos de tutorial.
-- Editar pasos, mensajes, acciones, controles objetivo, posición del mensaje y forma de avance.
-- Grabar clics del usuario en la aplicación objetivo, guardando coordenadas, ventana activa y momento relativo.
-- Abrir Cambiador desde una ruta elegida y probar el recorrido con un panel de guía independiente.
-- Mantener una carpeta de pruebas con fotografías y recursos clasificados.
-- Exportar un ZIP autocontenido con manifiesto, proyecto JSON, pasos, eventos grabados y recursos seleccionados.
+## Funciones de esta base
+- Plantilla inicial: bienvenida, selección de BASE, GENERAR y COPIAR.
+- Editor por pestañas: contenido, acciones/avance, apariencia, grabación y recursos.
+- Grabación de clics con coordenadas de pantalla y relativas a ventana, ventana activa y, cuando Windows lo permite, Automation ID, nombre, tipo y rectángulo del control.
+- Por privacidad no se almacena texto escrito. La opción de teclas solo registra teclas especiales no imprimibles.
+- Posición, tamaño y tipografía del panel; panel arrastrable durante la prueba.
+- Resaltado de zona grabada y oscurecimiento opcional durante la prueba.
+- Avance manual o por clic en el área de un evento grabado.
+- Recursos múltiples, categorías e inclusión selectiva en ZIP.
+- Importación segura de ZIP, manifiesto con hashes SHA-256 y copias de seguridad automáticas.
 
-La grabación registra eventos observables (clics y teclas) y metadatos de ventana. Las coordenadas son referencias auxiliares, no identificadores universales. Los controles personalizados, cambios de resolución y ventanas emergentes pueden requerir validación manual. La prueba guiada de esta primera versión avanza manualmente; la detección fiable de cada acción y el resaltado anclado a controles UI Automation se desarrollarán sobre esta base, sin fingir que están disponibles todavía.
+## Límites deliberados
+La grabación no garantiza que todo control tenga un identificador UI Automation utilizable. Controles personalizados, cambios de resolución, DPI, ventanas superpuestas y elementos que se regeneran pueden requerir recalibración. El panel no bloquea de forma fiable todas las acciones de Cambiador. La prueba no controla Gemini ni aplicaciones externas. No se incluye Cambiador.exe en proyectos ni paquetes.
 
-## Ejecución desde código
-
-Desde esta carpeta:
-
+## Ejecutar desde código
 ```powershell
 py -m pip install -r requirements.txt
 py generador_tutoriales.py
 ```
 
-## Paquete portable
-
-GitHub Actions compila únicamente esta aplicación en la rama `generador-tutoriales`. El paquete contiene el ejecutable y `Internal`; no incluye Cambiador ni ninguna otra aplicación.
+El workflow de la rama `generador-tutoriales` compila únicamente esta aplicación y empaqueta el EXE con su carpeta `Internal`.
