@@ -15,9 +15,10 @@ Aplicación independiente para diseñar, probar y exportar tutoriales guiados de
 - Por privacidad no se almacena texto escrito. La opción de teclas solo registra teclas especiales no imprimibles.
 - Posición, tamaño y tipografía del panel; previsualización esquemática de Cambiador con tarjeta arrastrable y guardado de posición.
 - Flecha orientativa desde el panel hasta el control resaltado.
-- Temporizadores de paso y navegación por ramas `manual`, `timeout`, `event:<id>` y `default`, con destino por ID de paso o `fin`.
+- Tiempo límite configurable por paso: al vencer puede avanzar automáticamente o quedarse esperando; las ramas pueden responder a `timeout`, `event:<id>` y `default`, con destino por ID o `fin`.
+- Previsualización esquemática con el texto, acción y tipografía reales del paso; la posición se arrastra y se guarda en el proyecto. No es una captura en vivo de Cambiador.
 - Resaltado de zona grabada y oscurecimiento opcional durante la prueba.
-- Avance manual o por clic en el área de eventos grabados; ramas condicionales y tiempo límite conectados al recorrido.
+- Avance manual o por clic en controles grabados; validación de combinaciones de avance y avisos cuando una configuración automática carece de disparador.
 - Recursos múltiples, categorías e inclusión selectiva en ZIP.
 - Importación segura de ZIP, manifiesto con hashes SHA-256 y copias de seguridad automáticas.
 
