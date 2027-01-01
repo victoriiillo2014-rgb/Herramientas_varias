@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from core import CATEGORIES, RESOURCE_EXTENSIONS, atomic_json, export_project, import_project_zip, make_step, new_project, normalize_project, read_json, safe_name, validate_project
-from recorder import InputRecorder
+from recorder import InputRecorder, foreground_snapshot
 
 APP_NAME = "Generador de tutoriales"
 APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
@@ -88,8 +88,30 @@ class GuideWindow:
         self.action.configure(text="Acción: "+(step.get("action") or "Sigue las indicaciones"))
         self.back_btn.configure(state="normal" if self.index else "disabled")
         self.next_btn.configure(text="Finalizar" if self.index==len(self.steps)-1 else "Siguiente")
-        x=int(max(0,min(1,float(style.get("x",.72)))*(self.window.winfo_screenwidth()-width)))
-        y=int(max(0,min(1,float(style.get("y",.18)))*(self.window.winfo_screenheight()-height)))
+        screen_w,screen_h=self.window.winfo_screenwidth(),self.window.winfo_screenheight()
+        anchor=None
+        event_id=step.get("condition",{}).get("event_id")
+        anchor_event=next((e for e in step.get("events",[]) if e.get("id")==event_id),None)
+        if anchor_event: anchor=(anchor_event.get("window") or {}).get("rect")
+        pos=style.get("position","derecha")
+        if anchor and len(anchor)==4:
+            left,top,right,bottom=anchor
+            if pos=="izquierda": x,y=left-width-14,top+35
+            elif pos=="arriba": x,y=left+(right-left-width)//2,top-height-14
+            elif pos=="abajo": x,y=left+(right-left-width)//2,bottom+14
+            elif pos=="centro": x,y=left+(right-left-width)//2,top+(bottom-top-height)//2
+            elif pos=="libre": x,y=left+int(float(style.get("x",.72))*max(0,right-left-width)),top+int(float(style.get("y",.18))*max(0,bottom-top-height))
+            else:
+                x,y=right+14,top+35
+                if x+width>screen_w: x=left-width-14
+        else:
+            if pos=="izquierda": x,y=20,int(screen_h*.18)
+            elif pos=="arriba": x,y=(screen_w-width)//2,20
+            elif pos=="abajo": x,y=(screen_w-width)//2,screen_h-height-20
+            elif pos=="centro": x,y=(screen_w-width)//2,(screen_h-height)//2
+            elif pos=="libre": x,y=int(float(style.get("x",.72))*max(0,screen_w-width)),int(float(style.get("y",.18))*max(0,screen_h-height))
+            else: x,y=screen_w-width-20,int(screen_h*.18)
+        x=max(0,min(screen_w-width,x));y=max(0,min(screen_h-height,y))
         self.master.after(40,lambda:self.window.geometry(f"+{x}+{y}"))
         rect=None;cond=step.get("condition",{});eid=cond.get("event_id")
         event=next((e for e in step.get("events",[]) if e.get("id")==eid),None)
@@ -97,13 +119,19 @@ class GuideWindow:
             rect=(event.get("element") or {}).get("rect")
             if not rect and event.get("x") is not None: rect=(event["x"]-18,event["y"]-18,event["x"]+18,event["y"]+18)
         self.overlay.show(rect,bool(style.get("dim_background")),style.get("highlight","rectangle"))
+        self.window.lift()
         if cond.get("type")=="recorded_event" and event and event.get("type")=="click":
             target=rect
             try:
                 from pynput import mouse
+                expected_pid=(event.get("window") or {}).get("process_id")
                 def click(x,y,button,pressed):
-                    if pressed and target and target[0]-8<=x<=target[2]+8 and target[1]-8<=y<=target[3]+8:
-                        self.master.after(0,self.next)
+                    if not pressed or not target or not (target[0]-8<=x<=target[2]+8 and target[1]-8<=y<=target[3]+8):
+                        return
+                    current=foreground_snapshot()
+                    if expected_pid and current.get("process_id") and current.get("process_id")!=expected_pid:
+                        return
+                    self.master.after(0,self.next)
                 self.listener=mouse.Listener(on_click=click);self.listener.start()
             except Exception: self.listener=None
     def back(self): self.index=max(0,self.index-1);self.render()
@@ -185,6 +213,9 @@ class TutorialGenerator:
         self.field(self.behavior_tab,"Automation ID",self.auto_id);self.field(self.behavior_tab,"Nombre UI Automation",self.locator_name)
         self.field(self.behavior_tab,"Tipo de control",self.control_type);self.field(self.behavior_tab,"Clase de ventana",self.class_name)
         self.field(self.behavior_tab,"Tiempo límite en segundos (0 = sin límite)",self.timeout)
+        ttk.Label(self.behavior_tab,text="Ramas condicionales (JSON: [{\"when\":\"condición\",\"next_step\":\"paso-id\"}])").pack(anchor="w",pady=(10,3))
+        self.branches_text=tk.Text(self.behavior_tab,height=4,wrap="word")
+        self.branches_text.pack(fill="x")
         ttk.Label(self.behavior_tab,text="La detección automática se basa en el área del clic grabado; controles personalizados o ventanas cambiantes pueden requerir recalibración.").pack(anchor="w",pady=12)
     def build_style(self):
         self.position=tk.StringVar(value="derecha");self.x=tk.DoubleVar(value=.72);self.y=tk.DoubleVar(value=.18)
@@ -285,7 +316,9 @@ class TutorialGenerator:
         c=s.get("condition",{});self.advance_var.set(s.get("advance","manual"));self.condition_var.set("clic en control grabado" if c.get("type")=="recorded_event" else "manual")
         self.next_var.set(s.get("next_step",""));loc=s.get("locator",{})
         self.auto_id.set(loc.get("automation_id",""));self.locator_name.set(loc.get("name",""));self.control_type.set(loc.get("control_type",""));self.class_name.set(loc.get("class_name",""))
-        self.timeout.set(str(c.get("timeout_seconds",0)));st=s.get("style",{})
+        self.timeout.set(str(c.get("timeout_seconds",0)))
+        self.branches_text.delete("1.0","end");self.branches_text.insert("1.0",json.dumps(s.get("branches",[]),ensure_ascii=False,indent=2))
+        st=s.get("style",{})
         self.position.set(st.get("position","derecha"));self.x.set(float(st.get("x",.72)));self.y.set(float(st.get("y",.18)))
         self.width.set(int(st.get("width",420)));self.height.set(int(st.get("height",250)));self.font.set(int(st.get("font_size",11)))
         self.dim.set(bool(st.get("dim_background",False)));self.highlight.set(st.get("highlight","rectangle"));self.arrow.set(bool(st.get("arrow",False)))
@@ -299,10 +332,21 @@ class TutorialGenerator:
         "target_control":self.control_var.get().strip(),"advance":self.advance_var.get(),"next_step":self.next_var.get().strip(),
         "condition":{"type":"recorded_event" if self.condition_var.get()=="clic en control grabado" else "manual",
         "event_id":s.get("condition",{}).get("event_id",""),"timeout_seconds":timeout},
+        "branches":self._read_branches(s),
         "locator":{"automation_id":self.auto_id.get().strip(),"name":self.locator_name.get().strip(),"control_type":self.control_type.get().strip(),"class_name":self.class_name.get().strip()},
         "style":{"position":self.position.get(),"x":float(self.x.get()),"y":float(self.y.get()),"width":int(self.width.get()),"height":int(self.height.get()),
         "font_size":int(self.font.get()),"dim_background":bool(self.dim.get()),"highlight":self.highlight.get(),"arrow":bool(self.arrow.get())}})
         self.refresh_steps()
+    def _read_branches(self,step):
+        raw=self.branches_text.get("1.0","end-1c").strip()
+        if not raw:return []
+        try:
+            data=json.loads(raw)
+            if not isinstance(data,list):raise ValueError("Las ramas deben ser una lista JSON.")
+            return data
+        except Exception as exc:
+            self.status_text(f"Ramas sin aplicar: {exc}")
+            return step.get("branches",[])
     def add_step(self):
         if not self.require():return
         self.commit_step();n=len(self.project["steps"])+1;self.project["steps"].append(make_step(n,f"Paso {n}","",""))
