@@ -100,6 +100,14 @@ class ProjectCoreTests(unittest.TestCase):
         _, warnings = validate_project(project)
         self.assertTrue(any("esperar sin avanzar" in warning for warning in warnings))
 
+    def test_automatic_wait_timeout_does_not_count_as_trigger(self):
+        project = new_project("Espera sin evento")
+        step = project["steps"][0]
+        step["advance"] = "al detectar acción"
+        step["condition"] = {"type": "manual", "event_id": "", "timeout_seconds": 5, "timeout_action": "esperar"}
+        _, warnings = validate_project(project)
+        self.assertTrue(any("no tiene ningún evento ni tiempo límite" in warning for warning in warnings))
+
     def test_rejects_unknown_timeout_action(self):
         project = new_project("Acción inválida")
         project["steps"][0]["condition"]["timeout_action"] = "saltar"
