@@ -4,6 +4,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from recorder import event_matches_click
+
 from core import (
     export_project, import_project_zip, make_step, new_project,
     normalize_project, safe_resource_path, validate_project
@@ -64,6 +66,26 @@ class ProjectCoreTests(unittest.TestCase):
         project["steps"][0]["branches"] = [{"when": "respuesta", "next_step": "no-existe"}]
         errors, _ = validate_project(project)
         self.assertTrue(any("destino inexistente" in error for error in errors))
+
+
+class EventMatchingTests(unittest.TestCase):
+    def test_prefers_automation_id_even_if_control_moves(self):
+        event = {"window":{"process_id":42}, "element":{"automation_id":"btn-generate","rect":[10,10,40,40]}}
+        self.assertTrue(event_matches_click(event, 500, 300, {"process_id":42}, {"automation_id":"btn-generate"}))
+
+    def test_rejects_wrong_process(self):
+        event = {"window":{"process_id":42}, "element":{"automation_id":"btn-generate","rect":[10,10,40,40]}}
+        self.assertFalse(event_matches_click(event, 20, 20, {"process_id":99}, {"automation_id":"btn-generate"}))
+
+    def test_uses_geometry_when_no_stable_selector_exists(self):
+        event = {"window":{"process_id":42}, "element":{"rect":[100,100,160,140]}}
+        self.assertTrue(event_matches_click(event, 120, 120, {"process_id":42}, {}))
+        self.assertFalse(event_matches_click(event, 220, 220, {"process_id":42}, {}))
+
+    def test_uses_relative_position_after_window_moves(self):
+        event = {"window":{"process_id":42,"rect":[0,0,1000,800]},
+                 "relative_to_window":{"x":0.5,"y":0.5},"element":{}}
+        self.assertTrue(event_matches_click(event, 700, 500, {"process_id":42,"rect":[200,100,1200,900]}, {}))
 
 
 if __name__ == "__main__":
