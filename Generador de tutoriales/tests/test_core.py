@@ -77,6 +77,10 @@ class EventMatchingTests(unittest.TestCase):
         event = {"window":{"process_id":42}, "element":{"automation_id":"btn-generate","rect":[10,10,40,40]}}
         self.assertFalse(event_matches_click(event, 20, 20, {"process_id":99}, {"automation_id":"btn-generate"}))
 
+    def test_rejects_different_automation_id_even_inside_old_rectangle(self):
+        event = {"window":{"process_id":42}, "element":{"automation_id":"btn-generate","rect":[10,10,40,40]}}
+        self.assertFalse(event_matches_click(event, 20, 20, {"process_id":42}, {"automation_id":"btn-cancel"}))
+
     def test_uses_geometry_when_no_stable_selector_exists(self):
         event = {"window":{"process_id":42}, "element":{"rect":[100,100,160,140]}}
         self.assertTrue(event_matches_click(event, 120, 120, {"process_id":42}, {}))
