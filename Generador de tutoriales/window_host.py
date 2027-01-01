@@ -330,11 +330,20 @@ class EmbeddedApplicationHost:
                                    "proceso no asociado"),
                     })
                     return True
-                score = window_candidate_score(
-                    pid, self.process.pid, owner == 0, title, area, class_name
+                # Una ventana nueva por sí sola es un último recurso: si hay una
+                # ventana ligada al árbol, ruta o nombre del EXE lanzado, siempre
+                # debe ganar frente a una ventana ajena que apareciera a la vez.
+                strong_match = bool(belongs_to_tree or same_path or launched_peer)
+                score = (
+                    int(strong_match),
+                    *window_candidate_score(
+                        pid, self.process.pid, owner == 0, title, area, class_name
+                    ),
                 )
                 candidates.append({
-                    "score": score, **row, "same_executable": same_path or launched_peer,
+                    "score": score, **row,
+                    "strong_match": strong_match,
+                    "same_executable": same_path or launched_peer,
                 })
             except Exception as exc:
                 self._log(f"ENUM ventana hwnd={hwnd} error={exc!r}")
