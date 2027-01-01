@@ -1,0 +1,2 @@
+# Entorno virtual separado: NO añadir al requirements.txt principal.
+pywinauto-recorder==0.10.0
