@@ -100,7 +100,7 @@ class EmbeddedApplicationHost:
             kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
             kernel32.CloseHandle.restype = wintypes.BOOL
             snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
-            if snapshot == INVALID_HANDLE_VALUE:
+            if not snapshot or snapshot == INVALID_HANDLE_VALUE:
                 return {root_pid}
             try:
                 entry = PROCESSENTRY32W()
@@ -133,7 +133,7 @@ class EmbeddedApplicationHost:
                     if area >= 20000:
                         pid = gui.GetWindowThreadProcessId(hwnd)[1]
                         ownerless = not bool(gui.GetWindow(hwnd, con.GW_OWNER))
-                        candidates.append((pid == self.process.pid, ownerless, area, hwnd, title))
+                        candidates.append((ownerless, area, pid == self.process.pid, hwnd, title))
             except Exception:
                 pass
             return True
@@ -261,9 +261,10 @@ class EmbeddedApplicationHost:
         if os.name == "nt":
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             targets = [int(process.pid)] if root_alive else sorted(descendants)
+            root_tree_stopped = False
             for pid in targets:
                 try:
-                    subprocess.run(
+                    result = subprocess.run(
                         ["taskkill", "/PID", str(pid), "/T", "/F"],
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
@@ -271,8 +272,25 @@ class EmbeddedApplicationHost:
                         check=False,
                         creationflags=flags,
                     )
+                    if pid == int(process.pid):
+                        root_tree_stopped = result.returncode == 0
                 except Exception:
                     pass
+            # Si taskkill no pudo cerrar el árbol desde el lanzador, intenta
+            # finalizar los descendientes que se detectaron antes de cerrarlo.
+            if root_alive and not root_tree_stopped:
+                for pid in sorted(descendants):
+                    try:
+                        subprocess.run(
+                            ["taskkill", "/PID", str(pid), "/T", "/F"],
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                            timeout=5.0,
+                            check=False,
+                            creationflags=flags,
+                        )
+                    except Exception:
+                        pass
             if root_alive:
                 try:
                     process.wait(timeout=2.0)
