@@ -52,7 +52,7 @@ class HighlightOverlay:
         except tk.TclError:pass
 
 class PreviewPlacement:
-    """Previsualización de Cambiador con el contenido real del paso que se está editando."""
+    """Previsualización de la aplicación con el contenido real del paso que se está editando."""
     def __init__(self, master, style, on_apply, step):
         self.style=style; self.on_apply=on_apply; self.step=step or {}; self.drag=None
         self.win=tk.Toplevel(master); self.win.title("Vista previa · Colocar mensaje")
@@ -74,9 +74,9 @@ class PreviewPlacement:
         w=max(1,self.canvas.winfo_width());h=max(1,self.canvas.winfo_height())
         self.canvas.create_rectangle(12,12,w-12,h-12,fill="#e8edf4",outline="#91a5bd",width=2)
         self.canvas.create_rectangle(12,12,w-12,48,fill="#d4deea",outline="")
-        self.canvas.create_text(28,30,text="Cambiador · Ventana de ejemplo",anchor="w",fill="#24364d",font=("Segoe UI",10,"bold"))
+        self.canvas.create_text(28,30,text="Aplicación · Ventana de ejemplo",anchor="w",fill="#24364d",font=("Segoe UI",10,"bold"))
         self.canvas.create_rectangle(34,75,w-34,h-45,fill="#f7f9fc",outline="#c4cfdd")
-        self.canvas.create_text(52,96,text="Área de trabajo de Cambiador",anchor="w",fill="#52647a",font=("Segoe UI",11))
+        self.canvas.create_text(52,96,text="Área de trabajo de la aplicación",anchor="w",fill="#52647a",font=("Segoe UI",11))
         for i,label in enumerate(("PERSONA / BASE","ROPA","PEINADO","UÑAS","GENERAR")):
             x=55+(i%3)*150;y=145+(i//3)*76
             self.canvas.create_rectangle(x,y,x+125,y+42,fill="#e1e9f2",outline="#aebed0")
@@ -366,7 +366,7 @@ class TutorialGenerator:
         ttk.Checkbutton(self.style_tab,text="Oscurecer el resto de la pantalla",variable=self.dim).pack(anchor="w",pady=7)
         ttk.Checkbutton(self.style_tab,text="Mostrar flecha hacia el control resaltado",variable=self.arrow).pack(anchor="w",pady=4)
         ttk.Button(self.style_tab,text="Vista previa y colocar mensaje…",command=self.preview_placement).pack(anchor="w",pady=(10,4))
-        ttk.Label(self.style_tab,text="La vista previa permite arrastrar la tarjeta y guardar su posición relativa a la ventana de Cambiador.").pack(anchor="w",pady=8)
+        ttk.Label(self.style_tab,text="La vista previa permite arrastrar la tarjeta y guardar su posición relativa a la ventana alojada.").pack(anchor="w",pady=8)
     def build_events(self):
         top=ttk.Frame(self.events_tab);top.pack(fill="x")
         self.record_keys=tk.BooleanVar(value=False)
@@ -408,7 +408,7 @@ class TutorialGenerator:
         return True
     def new(self):
         if self.project and not messagebox.askyesno(APP_NAME,"¿Crear otro tutorial? Guarda antes los cambios que quieras conservar."):return
-        name=simpledialog.askstring("Nuevo tutorial","Nombre del tutorial:",initialvalue="Primera creación Cambiador")
+        name=simpledialog.askstring("Nuevo tutorial","Nombre del tutorial:",initialvalue="Mi primer tutorial")
         if not name or not name.strip():return
         self.project=new_project(name.strip());self.project["target_executable"]=self.target_exe
         self.project_path=None;self.selected_step=0;self.refresh_steps();self.load_step(0);self.status_text("Nuevo tutorial creado.")
