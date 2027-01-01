@@ -21,14 +21,16 @@ def descendant_process_ids(root_pid, process_rows):
 
 
 def window_candidate_score(pid, root_pid, ownerless, title, area, class_name=""):
-    """Prioriza la ventana principal del proceso lanzado sobre splash y ventanas auxiliares."""
+    """Puntúa ventanas de forma independiente de la aplicación y su versión."""
     normalized_title = (title or "").strip().casefold()
     normalized_class = (class_name or "").strip().casefold()
+    startup_terms = ("cargando", "loading", "splash", "iniciando", "starting", "bienvenido")
+    looks_like_startup = any(term in normalized_title for term in startup_terms)
     return (
-        int(int(pid) == int(root_pid)),
         int(bool(ownerless)),
-        int(normalized_title == "cambiador"),
-        int(normalized_class in {"toplevel", "tktoplevel"}),
+        int(not looks_like_startup),
+        int(int(pid) == int(root_pid)),
+        int(normalized_class not in {"tooltips_class32", "#32770"}),
         int(area),
     )
 
