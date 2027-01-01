@@ -1,0 +1,34 @@
+import unittest
+
+from window_host import descendant_process_ids, window_candidate_score
+
+
+class ProcessTreeTests(unittest.TestCase):
+    def test_finds_direct_and_indirect_descendants(self):
+        rows = [(200, 100), (300, 200), (400, 300), (500, 999)]
+        self.assertEqual(descendant_process_ids(100, rows), {100, 200, 300, 400})
+
+    def test_keeps_known_processes_when_parent_has_exited(self):
+        rows = [(300, 1), (400, 300)]
+        self.assertEqual(descendant_process_ids({100, 300}, rows), {100, 300, 400})
+
+
+class WindowCandidateTests(unittest.TestCase):
+    def test_real_main_window_beats_startup_splash(self):
+        main = window_candidate_score(100, 100, True, "Cambiador", 900000, "TkTopLevel")
+        splash = window_candidate_score(200, 100, True, "Cargando...", 1200000, "TkTopLevel")
+        self.assertGreater(main, splash)
+
+    def test_root_process_breaks_otherwise_equal_tie(self):
+        root = window_candidate_score(100, 100, True, "Cambiador", 500000, "TkTopLevel")
+        helper = window_candidate_score(200, 100, True, "Cambiador", 500000, "TkTopLevel")
+        self.assertGreater(root, helper)
+
+    def test_ownerless_main_window_is_preferred(self):
+        main = window_candidate_score(100, 100, True, "Cambiador", 500000, "TkTopLevel")
+        owned = window_candidate_score(100, 100, False, "Ventana auxiliar", 500000, "TkTopLevel")
+        self.assertGreater(main, owned)
+
+
+if __name__ == "__main__":
+    unittest.main()
