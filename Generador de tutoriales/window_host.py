@@ -20,6 +20,8 @@ class EmbeddedApplicationHost:
         self._old_parent = None
         self._old_style = None
         self._old_exstyle = None
+        self._old_rect = None
+        self._configure_binding = None
         self._win32gui = None
         self._win32con = None
 
@@ -84,6 +86,7 @@ class EmbeddedApplicationHost:
         self._old_parent = gui.GetParent(hwnd)
         self._old_style = gui.GetWindowLong(hwnd, con.GWL_STYLE)
         self._old_exstyle = gui.GetWindowLong(hwnd, con.GWL_EXSTYLE)
+        self._old_rect = gui.GetWindowRect(hwnd)
         style = self._old_style
         style &= ~(con.WS_POPUP | con.WS_CAPTION | con.WS_THICKFRAME |
                    con.WS_MINIMIZEBOX | con.WS_MAXIMIZEBOX | con.WS_SYSMENU)
@@ -94,7 +97,12 @@ class EmbeddedApplicationHost:
                          max(1, self.container.winfo_height()),
                          con.SWP_NOZORDER | con.SWP_NOACTIVATE | con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW)
         gui.ShowWindow(hwnd, con.SW_SHOW)
-        self.container.bind("<Configure>", self._on_resize, add="+")
+        if self._configure_binding:
+            try:
+                self.container.unbind("<Configure>", self._configure_binding)
+            except Exception:
+                pass
+        self._configure_binding = self.container.bind("<Configure>", self._on_resize, add="+")
         return True
 
     def _on_resize(self, _event=None):
@@ -124,12 +132,20 @@ class EmbeddedApplicationHost:
                     gui.SetWindowLong(self.hwnd, con.GWL_STYLE, self._old_style)
                 if self._old_exstyle is not None:
                     gui.SetWindowLong(self.hwnd, con.GWL_EXSTYLE, self._old_exstyle)
-                gui.SetWindowPos(self.hwnd, 0, 80, 80, 1000, 700,
-                                 con.SWP_NOZORDER | con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW)
+                if self._old_rect and len(self._old_rect) == 4:
+                    left, top, right, bottom = self._old_rect
+                    gui.SetWindowPos(self.hwnd, 0, left, top, max(1, right-left), max(1, bottom-top),
+                                     con.SWP_NOZORDER | con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW)
         except Exception:
             pass
         self.hwnd = None
-        self._old_parent = self._old_style = self._old_exstyle = None
+        self._old_parent = self._old_style = self._old_exstyle = self._old_rect = None
+        if self._configure_binding:
+            try:
+                self.container.unbind("<Configure>", self._configure_binding)
+            except Exception:
+                pass
+            self._configure_binding = None
 
     def close(self, terminate=True):
         self.detach()
@@ -137,7 +153,16 @@ class EmbeddedApplicationHost:
         self.process = None
         if not process or process.poll() is not None:
             return
+        if not terminate:
+            return
         try:
-            process.terminate() if terminate else None
+            process.terminate()
+            process.wait(timeout=2.0)
+        except subprocess.TimeoutExpired:
+            try:
+                process.kill()
+                process.wait(timeout=2.0)
+            except Exception:
+                pass
         except Exception:
             pass
