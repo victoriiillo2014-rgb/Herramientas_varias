@@ -39,3 +39,5 @@ El resultado es un archivo Python que contiene selectores/rutas de controles y a
 
 Pywinauto Recorder: https://github.com/beuaaa/pywinauto_recorder  
 Licencia del proyecto externo: MIT. Se instala desde PyPI en un entorno separado; no se copia su código fuente dentro del Generador.
+
+La validación automática de esta rama también prepara un entorno virtual temporal en Windows, instala la versión fijada de Pywinauto Recorder y comprueba que su API se puede importar. Esa validación no prueba todavía la interacción real con las ventanas de Cambiador; esa parte requiere la prueba manual.
