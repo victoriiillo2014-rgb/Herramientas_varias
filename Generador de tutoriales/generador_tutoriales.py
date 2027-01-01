@@ -35,7 +35,7 @@ class HighlightOverlay:
                 ex|=win32con.WS_EX_LAYERED|win32con.WS_EX_TRANSPARENT|win32con.WS_EX_TOOLWINDOW|win32con.WS_EX_NOACTIVATE
                 win32gui.SetWindowLong(hwnd,win32con.GWL_EXSTYLE,ex)
             except Exception: pass
-    def show(self, rect=None, dim=False, shape="rectangle"):
+    def show(self, rect=None, dim=False, shape="rectangle", arrow_start=None):
         self.canvas.delete("all"); sw=self.window.winfo_screenwidth(); sh=self.window.winfo_screenheight()
         if dim: self.canvas.create_rectangle(0,0,sw,sh,fill="#111827",stipple="gray50",outline="")
         if rect:
@@ -43,10 +43,66 @@ class HighlightOverlay:
             if r>l and b>t:
                 fn=self.canvas.create_oval if shape=="circle" else self.canvas.create_rectangle
                 fn(l-7,t-7,r+7,b+7,outline="#ffca55",width=5)
+                if arrow_start:
+                    self.canvas.create_line(arrow_start[0],arrow_start[1],(l+r)//2,(t+b)//2,fill="#ffca55",width=4,arrow="last",arrowshape=(14,18,7))
         self.window.deiconify(); self.window.lift()
     def close(self):
         try:self.window.destroy()
         except tk.TclError:pass
+
+class PreviewPlacement:
+    """Previsualización de Cambiador esquemática para colocar el panel sin abrir la app real."""
+    def __init__(self, master, style, on_apply):
+        self.style=style; self.on_apply=on_apply; self.drag=None
+        self.win=tk.Toplevel(master); self.win.title("Vista previa · Colocar mensaje")
+        self.win.geometry("1040x690"); self.win.minsize(820,560); self.win.configure(bg="#0d192c")
+        ttk.Label(self.win,text="PREVISUALIZACIÓN DE COLOCACIÓN",font=("Segoe UI",13,"bold")).pack(anchor="w",padx=16,pady=(14,4))
+        ttk.Label(self.win,text="Arrastra la tarjeta dentro de la ventana simulada. Esta vista es orientativa; la prueba real se ajusta a la pantalla y a los controles detectados.").pack(anchor="w",padx=16,pady=(0,10))
+        self.canvas=tk.Canvas(self.win,bg="#26364b",highlightthickness=0)
+        self.canvas.pack(fill="both",expand=True,padx=16,pady=8)
+        self.canvas.bind("<Configure>",self.draw)
+        self.card=None
+        self.canvas.bind("<ButtonPress-1>",self.start_drag)
+        self.canvas.bind("<B1-Motion>",self.drag_move)
+        row=ttk.Frame(self.win,padding=12);row.pack(fill="x")
+        ttk.Button(row,text="Cancelar",command=self.win.destroy).pack(side="right",padx=5)
+        ttk.Button(row,text="Aplicar posición",command=self.apply).pack(side="right",padx=5)
+        self.draw()
+    def draw(self,event=None):
+        self.canvas.delete("all")
+        w=max(1,self.canvas.winfo_width());h=max(1,self.canvas.winfo_height())
+        self.canvas.create_rectangle(12,12,w-12,h-12,fill="#e8edf4",outline="#91a5bd",width=2)
+        self.canvas.create_rectangle(12,12,w-12,48,fill="#d4deea",outline="")
+        self.canvas.create_text(28,30,text="Cambiador · Ventana de ejemplo",anchor="w",fill="#24364d",font=("Segoe UI",10,"bold"))
+        self.canvas.create_rectangle(34,75,w-34,h-45,fill="#f7f9fc",outline="#c4cfdd")
+        self.canvas.create_text(52,96,text="Área de trabajo de Cambiador",anchor="w",fill="#52647a",font=("Segoe UI",11))
+        for i,label in enumerate(("PERSONA / BASE","ROPA","PEINADO","UÑAS","GENERAR")):
+            x=55+(i%3)*150;y=145+(i//3)*76
+            self.canvas.create_rectangle(x,y,x+125,y+42,fill="#e1e9f2",outline="#aebed0")
+            self.canvas.create_text(x+62,y+21,text=label,fill="#30465e",font=("Segoe UI",8,"bold"))
+        cw,ch=w-68,h-90
+        px=float(self.style.get("x",.72));py=float(self.style.get("y",.18))
+        card_w=min(max(250,int(self.style.get("width",420))),max(250,cw-24))
+        card_h=min(max(150,int(self.style.get("height",250))),max(150,ch-24))
+        x=34+int(px*max(0,cw-card_w));y=75+int(py*max(0,ch-card_h))
+        self.card=(x,y,x+card_w,y+card_h)
+        self.canvas.create_rectangle(*self.card,fill="#14243d",outline="#73d9ff",width=3,tags=("card",))
+        self.canvas.create_text(x+16,y+18,text="VICKIA · TUTORIAL",anchor="nw",fill="#73d9ff",font=("Segoe UI",9,"bold"),tags=("card",))
+        self.canvas.create_text(x+16,y+52,text="Mensaje de ejemplo\nColoca esta tarjeta donde no tape los controles.",anchor="nw",width=card_w-32,fill="#f0f5fb",font=("Segoe UI",10),tags=("card",))
+        self.canvas.create_text(x+16,y+card_h-24,text="Anterior                         Siguiente",anchor="w",fill="#a9bfdc",font=("Segoe UI",9),tags=("card",))
+    def start_drag(self,event):
+        if self.card and self.card[0]<=event.x<=self.card[2] and self.card[1]<=event.y<=self.card[3]:
+            self.drag=(event.x-self.card[0],event.y-self.card[1])
+    def drag_move(self,event):
+        if not self.drag:return
+        w=max(1,self.canvas.winfo_width());h=max(1,self.canvas.winfo_height())
+        cw,ch=w-68,h-90;card_w=self.card[2]-self.card[0];card_h=self.card[3]-self.card[1]
+        x=max(34,min(34+cw-card_w,event.x-self.drag[0]));y=max(75,min(75+ch-card_h,event.y-self.drag[1]))
+        self.style["x"]=round((x-34)/max(1,cw-card_w),4);self.style["y"]=round((y-75)/max(1,ch-card_h),4)
+        self.draw()
+    def apply(self):
+        self.style["position"]="libre";self.on_apply(self.style);self.win.destroy()
+
 
 class GuideWindow:
     def __init__(self, master, project):
@@ -118,7 +174,7 @@ class GuideWindow:
         if event and event.get("type")=="click":
             rect=(event.get("element") or {}).get("rect")
             if not rect and event.get("x") is not None: rect=(event["x"]-18,event["y"]-18,event["x"]+18,event["y"]+18)
-        self.overlay.show(rect,bool(style.get("dim_background")),style.get("highlight","rectangle"))
+        self.overlay.show(rect,bool(style.get("dim_background")),style.get("highlight","rectangle"),(x+width//2,y+height//2) if style.get("arrow") and rect else None)
         self.window.lift()
         if cond.get("type")=="recorded_event" and event and event.get("type")=="click":
             target=rect
@@ -229,8 +285,9 @@ class TutorialGenerator:
             cell=ttk.Frame(row);cell.pack(side="left",fill="x",expand=True,padx=(0,10));ttk.Label(cell,text=label).pack(anchor="w");ttk.Spinbox(cell,from_=lo,to=hi,textvariable=var,width=8).pack(anchor="w",pady=4)
         self.combo(self.style_tab,"Forma del resaltado",self.highlight,("rectangle","circle"))
         ttk.Checkbutton(self.style_tab,text="Oscurecer el resto de la pantalla",variable=self.dim).pack(anchor="w",pady=7)
-        ttk.Checkbutton(self.style_tab,text="Flecha orientativa (anclaje futuro)",variable=self.arrow).pack(anchor="w",pady=4)
-        ttk.Label(self.style_tab,text="En la prueba puedes arrastrar el panel del mensaje. La posición arrastrada se aplica a esa sesión.").pack(anchor="w",pady=12)
+        ttk.Checkbutton(self.style_tab,text="Mostrar flecha hacia el control resaltado",variable=self.arrow).pack(anchor="w",pady=4)
+        ttk.Button(self.style_tab,text="Vista previa y colocar mensaje…",command=self.preview_placement).pack(anchor="w",pady=(10,4))
+        ttk.Label(self.style_tab,text="La vista previa permite arrastrar la tarjeta y guardar su posición relativa a la ventana de Cambiador.").pack(anchor="w",pady=8)
     def build_events(self):
         top=ttk.Frame(self.events_tab);top.pack(fill="x")
         self.record_keys=tk.BooleanVar(value=False)
@@ -257,6 +314,15 @@ class TutorialGenerator:
         for c,label,w in [("category","Categoría",130),("name","Archivo",440),("zip","En ZIP",80)]:
             self.resources.heading(c,text=label);self.resources.column(c,width=w,anchor="w")
         self.resources.pack(fill="both",expand=True);self.resources.bind("<Double-1>",self.open_resource)
+    def preview_placement(self):
+        if not self.require():return
+        self.commit_step()
+        step=self.project["steps"][self.selected_step]
+        def applied(style):
+            step["style"].update(style)
+            self.load_step(self.selected_step)
+            self.status_text("Posición de la tarjeta aplicada al paso.")
+        PreviewPlacement(self.root,dict(step.get("style",{})),applied)
     def status_text(self,text): self.status.configure(text=text)
     def require(self):
         if self.project is None:messagebox.showinfo(APP_NAME,"Crea un tutorial nuevo o abre un proyecto primero.");return False
