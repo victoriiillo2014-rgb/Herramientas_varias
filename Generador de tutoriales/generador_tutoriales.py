@@ -282,7 +282,7 @@ class TutorialGenerator:
         workspace.add(app_panel,weight=5);workspace.add(body,weight=6)
         ttk.Label(app_panel,text="APLICACIÓN DE TRABAJO",style="Panel.TLabel",font=("Segoe UI",10,"bold")).pack(anchor="w",pady=(0,7))
         app_tools=ttk.Frame(app_panel,style="Panel.TFrame");app_tools.pack(fill="x",pady=(0,7))
-        ttk.Entry(app_tools,textvariable=self.app_path_var).pack(side="left",fill="x",expand=True)
+        ttk.Entry(app_tools,textvariable=self.app_path_var,state="readonly").pack(side="left",fill="x",expand=True)
         ttk.Button(app_tools,text="Elegir…",command=self.choose_application).pack(side="left",padx=(5,0))
         ttk.Button(app_tools,text="Abrir dentro",command=self.load_application).pack(side="left",padx=(5,0))
         ttk.Button(app_tools,text="Cerrar",command=self.close_embedded_application).pack(side="left",padx=(5,0))
@@ -718,7 +718,7 @@ class TutorialGenerator:
             ttk.Entry(row,textvariable=vs[key]).pack(side="left",fill="x",expand=True,padx=8)
             ttk.Button(row,text="Elegir…",command=lambda v=vs[key]:v.set(filedialog.askdirectory() or v.get())).pack(side="right")
         row=ttk.Frame(frame);row.pack(fill="x",pady=7);ttk.Label(row,text="Aplicación a cargar (.exe)",width=23).pack(side="left")
-        ttk.Entry(row,textvariable=vs["target_exe"]).pack(side="left",fill="x",expand=True,padx=8)
+        ttk.Entry(row,textvariable=vs["target_exe"],state="readonly").pack(side="left",fill="x",expand=True,padx=8)
         ttk.Button(row,text="Buscar…",command=lambda:vs["target_exe"].set(filedialog.askopenfilename(filetypes=[("Ejecutable","*.exe")]) or vs["target_exe"].get())).pack(side="right")
         def save_settings():
             self.projects_dir=Path(vs["projects_dir"].get()).expanduser();self.tests_dir=Path(vs["tests_dir"].get()).expanduser()
@@ -781,12 +781,13 @@ class TutorialGenerator:
         if errors:messagebox.showerror("No se puede probar","\n".join(errors));return
         if warnings and not messagebox.askyesno("Avisos","Hay avisos:\n\n"+"\n".join(warnings)+"\n\n¿Probar igualmente?"):return
         target=self.target_exe or self.project.get("target_executable","")
-        if target:
+        already_loaded=bool(self.embedded_host and self.embedded_host.hwnd)
+        if target and not already_loaded:
             p=Path(target)
             if p.is_file():
                 try:subprocess.Popen([str(p)],cwd=str(p.parent))
-                except Exception as e:messagebox.showerror(APP_NAME,f"No se pudo abrir Cambiador:\n{e}");return
-            else:messagebox.showwarning(APP_NAME,"La ruta de Cambiador no existe. Se abrirá solo el panel de prueba.")
+                except Exception as e:messagebox.showerror(APP_NAME,f"No se pudo abrir la aplicación:\n{e}");return
+            else:messagebox.showwarning(APP_NAME,"La ruta de la aplicación no existe. Se abrirá solo el panel de prueba.")
         GuideWindow(self.root,self.project)
     def export(self):
         if not self.require():return
