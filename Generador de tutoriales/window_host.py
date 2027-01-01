@@ -115,7 +115,20 @@ class EmbeddedApplicationHost:
         self.executable_path = os.path.normcase(os.path.abspath(str(path)))
         self.last_window_scan = []
         self._launch_time = time.time()
-        self._log(f"LANZAMIENTO exe={self.executable_path} launch_time={self._launch_time}")
+        # Captura el escritorio antes del lanzamiento. Algunas aplicaciones delegan
+        # su interfaz a un proceso auxiliar que no conserva relación de padre/PID
+        # con el EXE seleccionado; en ese caso la nueva ventana sigue siendo
+        # identificable por haber aparecido justo después de este lanzamiento.
+        self._prelaunch_hwnds = set()
+        try:
+            gui, _con = self._api()
+            gui.EnumWindows(lambda hwnd, _data: (self._prelaunch_hwnds.add(int(hwnd)) or True), None)
+        except Exception as exc:
+            self._log(f"AVISO no se pudo capturar escritorio previo: {exc!r}")
+        self._log(
+            f"LANZAMIENTO exe={self.executable_path} launch_time={self._launch_time} "
+            f"ventanas_previas={len(self._prelaunch_hwnds)}"
+        )
         self.process = subprocess.Popen([str(path)], cwd=str(path.parent))
         self._known_process_ids = {int(self.process.pid)}
         self._log(f"PROCESO raíz_pid={self.process.pid}")
@@ -250,8 +263,13 @@ class EmbeddedApplicationHost:
                 except (psutil.AccessDenied, psutil.NoSuchProcess, OSError):
                     pass
             except Exception:
+                pass
+            # psutil puede devolver una ruta vacía por permisos o por el tipo
+            # de proceso; completa la consulta mediante la API nativa de Windows.
+            if not image_path:
                 image_path = self._process_image_path(pid)
-                name = os.path.basename(image_path) if image_path else ""
+            if not name and image_path:
+                name = os.path.basename(image_path)
             if image_path:
                 image_path = os.path.normcase(os.path.abspath(image_path))
             return image_path, created, name
@@ -280,7 +298,11 @@ class EmbeddedApplicationHost:
                 # Algunos lanzadores crean un segundo proceso no descendiente. Se acepta
                 # el mismo nombre de ejecutable solo si el proceso nació después del clic.
                 launched_peer = bool(same_name and created is not None and created >= launch_time - 2.0)
-                matches = belongs_to_tree or same_path or launched_peer
+                new_window = int(hwnd) not in getattr(self, "_prelaunch_hwnds", set())
+                # Último recurso controlado: ventana top-level nueva, visible y
+                # de tamaño real aparecida después de pulsar «Abrir dentro».
+                # No se consideran ventanas que ya existían antes del lanzamiento.
+                matches = belongs_to_tree or same_path or launched_peer or new_window
                 try:
                     owner = int(gui.GetWindow(hwnd, con.GW_OWNER) or 0)
                 except Exception:
@@ -291,7 +313,7 @@ class EmbeddedApplicationHost:
                     "area": area, "path": image_path, "image_name": image_name,
                     "created": created, "tree": belongs_to_tree,
                     "same_path": same_path, "same_name": same_name,
-                    "launched_peer": launched_peer, "owner": owner,
+                    "launched_peer": launched_peer, "new_window": new_window, "owner": owner,
                 }
                 if visible:
                     visible_windows.append(row)
@@ -302,7 +324,7 @@ class EmbeddedApplicationHost:
                         "path": image_path, "image_name": image_name,
                         "created": created, "tree": belongs_to_tree,
                         "same_path": same_path, "same_name": same_name,
-                        "launched_peer": launched_peer,
+                        "launched_peer": launched_peer, "new_window": new_window,
                         "reason": ("oculta" if not visible else
                                    "área pequeña" if area < 20000 else
                                    "proceso no asociado"),
