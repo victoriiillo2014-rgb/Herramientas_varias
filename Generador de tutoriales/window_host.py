@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -113,7 +114,8 @@ class EmbeddedApplicationHost:
             raise RuntimeError("Ya hay una aplicación abierta en el espacio de trabajo.")
         self.executable_path = os.path.normcase(os.path.abspath(str(path)))
         self.last_window_scan = []
-        self._log(f"LANZAMIENTO exe={self.executable_path}")
+        self._launch_time = time.time()
+        self._log(f"LANZAMIENTO exe={self.executable_path} launch_time={self._launch_time}")
         self.process = subprocess.Popen([str(path)], cwd=str(path.parent))
         self._known_process_ids = {int(self.process.pid)}
         self._log(f"PROCESO raíz_pid={self.process.pid}")
@@ -208,48 +210,112 @@ class EmbeddedApplicationHost:
             kernel32.CloseHandle(handle)
 
     def find_main_window(self):
+        """Localiza la ventana incluso si el EXE actúa como lanzador de otro proceso."""
         if not self.process:
             return None
         gui, con = self._api()
         candidates = []
         process_ids = self.process_ids()
         target_path = self.executable_path or ""
+        target_name = os.path.basename(target_path).casefold()
+        launch_time = getattr(self, "_launch_time", 0.0)
+        visible_windows = []
+        rejected = []
+
+        def same_file(path):
+            if not path or not target_path:
+                return False
+            try:
+                return os.path.samefile(path, target_path)
+            except (OSError, ValueError):
+                return os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(target_path))
+
+        def process_details(pid):
+            image_path = ""
+            created = None
+            name = ""
+            try:
+                import psutil
+                proc = psutil.Process(int(pid))
+                try:
+                    image_path = proc.exe()
+                except (psutil.AccessDenied, psutil.NoSuchProcess, OSError):
+                    pass
+                try:
+                    created = proc.create_time()
+                except (psutil.AccessDenied, psutil.NoSuchProcess, OSError):
+                    pass
+                try:
+                    name = proc.name()
+                except (psutil.AccessDenied, psutil.NoSuchProcess, OSError):
+                    pass
+            except Exception:
+                image_path = self._process_image_path(pid)
+                name = os.path.basename(image_path) if image_path else ""
+            if image_path:
+                image_path = os.path.normcase(os.path.abspath(image_path))
+            return image_path, created, name
 
         def collect(hwnd, _):
             try:
-                if not gui.IsWindowVisible(hwnd):
-                    return True
-                _thread_id, pid = gui.GetWindowThreadProcessId(hwnd)
-                pid = int(pid)
-                image_path = ""
-                belongs_to_tree = pid in process_ids
-                if not belongs_to_tree and target_path:
-                    image_path = self._process_image_path(pid)
-                same_executable = bool(image_path and image_path == target_path)
-                if not (belongs_to_tree or same_executable):
-                    return True
-
+                visible = bool(gui.IsWindowVisible(hwnd))
+                _thread_id, raw_pid = gui.GetWindowThreadProcessId(hwnd)
+                pid = int(raw_pid)
                 title = gui.GetWindowText(hwnd)
-                rect = gui.GetWindowRect(hwnd)
-                width, height = max(0, rect[2] - rect[0]), max(0, rect[3] - rect[1])
-                area = width * height
-                if area < 20000:
-                    return True
-                ownerless = not bool(gui.GetWindow(hwnd, con.GW_OWNER))
                 try:
                     class_name = gui.GetClassName(hwnd)
                 except Exception:
                     class_name = ""
+                try:
+                    rect = gui.GetWindowRect(hwnd)
+                except Exception:
+                    rect = (0, 0, 0, 0)
+                width = max(0, rect[2] - rect[0])
+                height = max(0, rect[3] - rect[1])
+                area = width * height
+                image_path, created, image_name = process_details(pid)
+                belongs_to_tree = pid in process_ids
+                same_path = same_file(image_path)
+                same_name = (image_name or os.path.basename(image_path)).casefold() == target_name
+                # Algunos lanzadores crean un segundo proceso no descendiente. Se acepta
+                # el mismo nombre de ejecutable solo si el proceso nació después del clic.
+                launched_peer = bool(same_name and created is not None and created >= launch_time - 2.0)
+                matches = belongs_to_tree or same_path or launched_peer
+                try:
+                    owner = int(gui.GetWindow(hwnd, con.GW_OWNER) or 0)
+                except Exception:
+                    owner = 0
+                row = {
+                    "hwnd": int(hwnd), "pid": pid, "visible": visible,
+                    "title": title, "class": class_name, "rect": rect,
+                    "area": area, "path": image_path, "image_name": image_name,
+                    "created": created, "tree": belongs_to_tree,
+                    "same_path": same_path, "same_name": same_name,
+                    "launched_peer": launched_peer, "owner": owner,
+                }
+                if visible:
+                    visible_windows.append(row)
+                if not visible or area < 20000 or not matches:
+                    rejected.append({
+                        "hwnd": int(hwnd), "pid": pid, "visible": visible,
+                        "title": title, "class": class_name, "area": area,
+                        "path": image_path, "image_name": image_name,
+                        "created": created, "tree": belongs_to_tree,
+                        "same_path": same_path, "same_name": same_name,
+                        "launched_peer": launched_peer,
+                        "reason": ("oculta" if not visible else
+                                   "área pequeña" if area < 20000 else
+                                   "proceso no asociado"),
+                    })
+                    return True
                 score = window_candidate_score(
-                    pid, self.process.pid, ownerless, title, area, class_name
+                    pid, self.process.pid, owner == 0, title, area, class_name
                 )
                 candidates.append({
-                    "score": score, "hwnd": hwnd, "pid": pid, "title": title,
-                    "class": class_name, "rect": rect, "path": image_path,
-                    "same_executable": same_executable,
+                    "score": score, **row, "same_executable": same_path or launched_peer,
                 })
-            except Exception:
-                pass
+            except Exception as exc:
+                self._log(f"ENUM ventana hwnd={hwnd} error={exc!r}")
             return True
 
         gui.EnumWindows(collect, None)
@@ -258,7 +324,14 @@ class EmbeddedApplicationHost:
             {key: value for key, value in item.items() if key not in {"score", "hwnd"}}
             for item in candidates
         ]
-        self._log(f"BÚSQUEDA root_pid={self.process.pid} pids={sorted(process_ids)} candidatos={self.last_window_scan!r}")
+        # Este volcado permite distinguir entre una ventana no enumerada, un PID
+        # distinto, una ruta alias y un filtro demasiado restrictivo.
+        self._log(
+            f"BÚSQUEDA root_pid={self.process.pid} pids={sorted(process_ids)} "
+            f"objetivo={target_path!r} nombre={target_name!r} "
+            f"ventanas_visibles={visible_windows!r} rechazadas={rejected!r} "
+            f"candidatos={self.last_window_scan!r}"
+        )
         return candidates[0]["hwnd"] if candidates else None
 
     def window_scan_report(self):
