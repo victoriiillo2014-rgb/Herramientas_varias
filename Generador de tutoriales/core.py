@@ -144,8 +144,9 @@ def validate_project(data):
 
 
 def safe_resource_path(root: Path, relative: str):
-    rel = PurePosixPath(str(relative).replace("\\", "/"))
-    if rel.is_absolute() or ".." in rel.parts:
+    normalized = str(relative).replace("\\", "/")
+    rel = PurePosixPath(normalized)
+    if rel.is_absolute() or ".." in rel.parts or (rel.parts and ":" in rel.parts[0]) or "\x00" in normalized:
         raise ValueError("La ruta del recurso no es segura.")
     candidate = (root / Path(*rel.parts)).resolve()
     candidate.relative_to(root.resolve())
@@ -206,8 +207,9 @@ def import_project_zip(source: Path, destination_root: Path):
         if total > MAX_IMPORT_BYTES:
             raise ValueError("El ZIP supera el límite de importación de 1 GB.")
         for member in members:
-            rel = PurePosixPath(member.filename)
-            if rel.is_absolute() or ".." in rel.parts:
+            normalized = member.filename.replace("\\", "/")
+            rel = PurePosixPath(normalized)
+            if rel.is_absolute() or ".." in rel.parts or (rel.parts and ":" in rel.parts[0]) or "\x00" in normalized:
                 raise ValueError("El ZIP contiene una ruta no segura.")
         try:
             project_data = json.loads(archive.read("tutorial.json").decode("utf-8"))
