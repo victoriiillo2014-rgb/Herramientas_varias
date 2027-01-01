@@ -38,6 +38,15 @@ def same_install_directory(path, target_path):
         return False
 
 
+def window_process_match(pid, process_ids, same_path, same_install, created, launch_time):
+    """Solo acepta ventanas atribuibles al lanzamiento; una ventana nueva cualquiera no basta."""
+    if int(pid) in set(process_ids or ()):
+        return True
+    if same_path:
+        return True
+    return bool(same_install and created is not None and float(created) >= float(launch_time) - 2.0)
+
+
 def window_candidate_score(pid, root_pid, ownerless, title, area, class_name=""):
     """Puntúa ventanas de forma independiente de la aplicación y su versión."""
     normalized_title = (title or "").strip().casefold()
@@ -316,7 +325,10 @@ class EmbeddedApplicationHost:
                 # Último recurso controlado: ventana top-level nueva, visible y
                 # de tamaño real aparecida después de pulsar «Abrir dentro».
                 # No se consideran ventanas que ya existían antes del lanzamiento.
-                matches = belongs_to_tree or same_path or same_install or launched_peer or new_window
+                # Una ventana nueva por sí sola no demuestra que pertenezca a Cambiador.
+                matches = window_process_match(
+                    pid, process_ids, same_path, same_install, created, launch_time
+                ) or launched_peer
                 try:
                     owner = int(gui.GetWindow(hwnd, con.GW_OWNER) or 0)
                 except Exception:
@@ -347,7 +359,11 @@ class EmbeddedApplicationHost:
                 # Una ventana nueva por sí sola es un último recurso: si hay una
                 # ventana ligada al árbol, ruta o nombre del EXE lanzado, siempre
                 # debe ganar frente a una ventana ajena que apareciera a la vez.
-                strong_match = bool(belongs_to_tree or same_path or same_install or launched_peer)
+                strong_match = bool(
+                    window_process_match(
+                        pid, process_ids, same_path, same_install, created, launch_time
+                    ) or launched_peer
+                )
                 score = (
                     int(strong_match),
                     *window_candidate_score(
