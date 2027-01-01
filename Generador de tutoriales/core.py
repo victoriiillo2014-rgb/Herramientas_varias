@@ -142,8 +142,16 @@ def validate_project(data):
             if destination and destination not in valid_ids and destination.lower() not in {"fin", "end"}:
                 errors.append(f"Una rama del paso {index} apunta a un destino inexistente: {destination}.")
         condition = step.get("condition", {})
+        automatic = step.get("advance") == "al detectar acción"
         if condition.get("type") == "recorded_event" and not condition.get("event_id"):
             warnings.append(f"El paso {index} espera un evento grabado, pero no tiene evento asociado.")
+        if condition.get("type") == "recorded_event" and not automatic:
+            warnings.append(f"El paso {index} tiene un clic grabado como condición, pero el avance está configurado como manual; el clic no hará avanzar el tutorial.")
+        if automatic and condition.get("type") != "recorded_event" and not any(
+            str(branch.get("when", "")).startswith("event:") or branch.get("event_id")
+            for branch in step.get("branches", [])
+        ) and not int(condition.get("timeout_seconds", 0) or 0):
+            warnings.append(f"El paso {index} está en avance automático, pero no tiene ningún evento ni tiempo límite configurado.")
     return errors, warnings
 
 
