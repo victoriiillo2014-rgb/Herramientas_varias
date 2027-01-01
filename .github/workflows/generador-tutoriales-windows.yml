@@ -43,6 +43,7 @@ jobs:
         run: |
           python -m py_compile generador_tutoriales.py core.py recorder.py
           python -c "from core import new_project, validate_project, normalize_project; p=normalize_project(new_project()); e,w=validate_project(p); assert not e, e; print('Modelo correcto:', len(p['steps']), 'pasos')"
+          python -m unittest discover -s tests -v
       - name: Compilar aplicación portable
         working-directory: "Generador de tutoriales"
         run: >-
