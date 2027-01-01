@@ -6,6 +6,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 from core import CATEGORIES, RESOURCE_EXTENSIONS, atomic_json, export_project, import_project_zip, make_step, new_project, normalize_project, read_json, safe_name, validate_project
 from recorder import InputRecorder, foreground_snapshot, window_snapshot_at, inspect_element_at, event_matches_click
 from window_host import EmbeddedApplicationHost
+from runtime_check import run_runtime_check
 
 APP_NAME = "Generador de tutoriales"
 APP_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
@@ -817,4 +818,6 @@ class TutorialGenerator:
         self.root.destroy()
 
 if __name__=="__main__":
+    if "--self-check" in sys.argv:
+        raise SystemExit(run_runtime_check())
     root=tk.Tk();app=TutorialGenerator(root);root.mainloop()
