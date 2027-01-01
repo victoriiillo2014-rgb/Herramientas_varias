@@ -8,14 +8,14 @@ El Generador actual utiliza `pywinauto` en su línea 0.6.x. La versión actual d
 
 Por eso esta prueba crea su propio entorno virtual. No modifica `requirements.txt`, no cambia el EXE principal y no toca Cambiador, Compositor ni Catalogador.
 
-## Preparación
+## Preparación (lo más fácil)
 
-1. Tener Python 3.12 de 64 bits instalado.
-2. Ejecutar `instalar_prueba_uia.bat`.
-3. Esperar a que cree `.uia-recorder-venv` e instale la herramienta.
-4. Ejecutar `iniciar_prueba_uia.bat`.
+1. Descarga el ZIP de esta rama y descomprímelo.
+2. Entra en `Generador de tutoriales/experimental_uia`.
+3. Haz doble clic en **`ABRIR_PRUEBA_UIA.bat`**.
+4. La primera vez preparará automáticamente su entorno aislado e instalará la herramienta. Después abrirá la ventana de prueba.
 
-La primera instalación necesita conexión a Internet. Las grabaciones posteriores se realizan localmente.
+Solo necesitas tener Python 3.12 de 64 bits instalado y conexión a Internet la primera vez. En los siguientes usos, basta con volver a hacer doble clic en `ABRIR_PRUEBA_UIA.bat`. No tienes que ejecutar los otros dos BAT; se conservan como opciones manuales.
 
 ## Prueba recomendada
 
