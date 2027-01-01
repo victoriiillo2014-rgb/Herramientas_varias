@@ -21,6 +21,11 @@ class ProcessTreeTests(unittest.TestCase):
     def test_keeps_root_when_it_has_no_descendants(self):
         self.assertEqual(descendant_process_ids(100, [(200, 999)]), {100})
 
+    def test_keeps_previously_seen_processes_after_launcher_exits(self):
+        known = {100, 200}
+        rows = [(300, 200), (400, 999)]
+        self.assertEqual(descendant_process_ids(known, rows), {100, 200, 300})
+
 
 class WindowSelectionTests(unittest.TestCase):
     def test_unowned_main_window_beats_larger_owned_splash(self):
