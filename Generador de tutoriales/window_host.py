@@ -118,9 +118,9 @@ class EmbeddedApplicationHost:
             return {root_pid}
 
     def find_main_window(self):
-        if not self.process or self.process.poll() is not None:
+        if not self.process:
             return None
-        gui, _ = self._api()
+        gui, con = self._api()
         candidates = []
         process_ids = self.process_ids()
 
@@ -130,9 +130,10 @@ class EmbeddedApplicationHost:
                     title = gui.GetWindowText(hwnd)
                     rect = gui.GetWindowRect(hwnd)
                     area = max(0, rect[2]-rect[0]) * max(0, rect[3]-rect[1])
-                    if area > 0:
+                    if area >= 20000:
                         pid = gui.GetWindowThreadProcessId(hwnd)[1]
-                        candidates.append((pid == self.process.pid, area, hwnd, title))
+                        ownerless = not bool(gui.GetWindow(hwnd, con.GW_OWNER))
+                        candidates.append((pid == self.process.pid, ownerless, area, hwnd, title))
             except Exception:
                 pass
             return True
@@ -141,35 +142,60 @@ class EmbeddedApplicationHost:
         if not candidates:
             return None
         candidates.sort(reverse=True)
-        return candidates[0][2]
+        return candidates[0][3]
 
     def attach(self, hwnd):
         gui, con = self._api()
         if not hwnd or not gui.IsWindow(hwnd):
             raise RuntimeError("No se ha encontrado una ventana principal válida.")
         self.detach()
+
+        old_parent = gui.GetParent(hwnd)
+        old_style = gui.GetWindowLong(hwnd, con.GWL_STYLE)
+        old_exstyle = gui.GetWindowLong(hwnd, con.GWL_EXSTYLE)
+        old_rect = gui.GetWindowRect(hwnd)
         self.hwnd = hwnd
-        self._old_parent = gui.GetParent(hwnd)
-        self._old_style = gui.GetWindowLong(hwnd, con.GWL_STYLE)
-        self._old_exstyle = gui.GetWindowLong(hwnd, con.GWL_EXSTYLE)
-        self._old_rect = gui.GetWindowRect(hwnd)
-        style = self._old_style
+        self._old_parent, self._old_style = old_parent, old_style
+        self._old_exstyle, self._old_rect = old_exstyle, old_rect
+
+        style = old_style
         style &= ~(con.WS_POPUP | con.WS_CAPTION | con.WS_THICKFRAME |
                    con.WS_MINIMIZEBOX | con.WS_MAXIMIZEBOX | con.WS_SYSMENU)
         style |= con.WS_CHILD | con.WS_VISIBLE | con.WS_CLIPCHILDREN | con.WS_CLIPSIBLINGS
-        gui.SetParent(hwnd, self.container.winfo_id())
-        gui.SetWindowLong(hwnd, con.GWL_STYLE, style)
-        gui.SetWindowPos(hwnd, 0, 0, 0, max(1, self.container.winfo_width()),
-                         max(1, self.container.winfo_height()),
-                         con.SWP_NOZORDER | con.SWP_NOACTIVATE | con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW)
-        gui.ShowWindow(hwnd, con.SW_SHOW)
-        if self._configure_binding:
-            try:
-                self.container.unbind("<Configure>", self._configure_binding)
-            except Exception:
-                pass
-        self._configure_binding = self.container.bind("<Configure>", self._on_resize, add="+")
-        return True
+        try:
+            # Ajusta primero el estilo de ventana y después cambia el parent,
+            # que es el orden recomendado para convertir una ventana top-level en hija.
+            gui.SetWindowLong(hwnd, con.GWL_STYLE, style)
+            gui.SetParent(hwnd, self.container.winfo_id())
+            gui.SetWindowPos(hwnd, 0, 0, 0, max(1, self.container.winfo_width()),
+                             max(1, self.container.winfo_height()),
+                             con.SWP_NOZORDER | con.SWP_NOACTIVATE | con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW)
+            gui.ShowWindow(hwnd, con.SW_SHOW)
+            if self._configure_binding:
+                try:
+                    self.container.unbind("<Configure>", self._configure_binding)
+                except Exception:
+                    pass
+            self._configure_binding = self.container.bind("<Configure>", self._on_resize, add="+")
+            return True
+        except Exception as exc:
+            # Si cualquier operación Win32 falla, devuelve la ventana a su estado previo.
+            for operation in (
+                lambda: gui.SetParent(hwnd, old_parent or 0),
+                lambda: gui.SetWindowLong(hwnd, con.GWL_STYLE, old_style),
+                lambda: gui.SetWindowLong(hwnd, con.GWL_EXSTYLE, old_exstyle),
+                lambda: gui.SetWindowPos(hwnd, 0, old_rect[0], old_rect[1],
+                                         max(1, old_rect[2]-old_rect[0]),
+                                         max(1, old_rect[3]-old_rect[1]),
+                                         con.SWP_NOZORDER | con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW),
+            ):
+                try:
+                    operation()
+                except Exception:
+                    pass
+            self.hwnd = None
+            self._old_parent = self._old_style = self._old_exstyle = self._old_rect = None
+            raise RuntimeError(f"No se pudo alojar la ventana seleccionada: {exc}") from exc
 
     def _on_resize(self, _event=None):
         self.resize()
@@ -190,18 +216,26 @@ class EmbeddedApplicationHost:
     def detach(self):
         if not self.hwnd:
             return
+        hwnd = self.hwnd
         try:
             gui, con = self._api()
-            if gui.IsWindow(self.hwnd):
-                gui.SetParent(self.hwnd, self._old_parent or 0)
-                if self._old_style is not None:
-                    gui.SetWindowLong(self.hwnd, con.GWL_STYLE, self._old_style)
-                if self._old_exstyle is not None:
-                    gui.SetWindowLong(self.hwnd, con.GWL_EXSTYLE, self._old_exstyle)
+            if gui.IsWindow(hwnd):
+                operations = [
+                    lambda: gui.SetParent(hwnd, self._old_parent or 0),
+                    lambda: gui.SetWindowLong(hwnd, con.GWL_STYLE, self._old_style),
+                    lambda: gui.SetWindowLong(hwnd, con.GWL_EXSTYLE, self._old_exstyle),
+                ]
                 if self._old_rect and len(self._old_rect) == 4:
                     left, top, right, bottom = self._old_rect
-                    gui.SetWindowPos(self.hwnd, 0, left, top, max(1, right-left), max(1, bottom-top),
-                                     con.SWP_NOZORDER | con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW)
+                    operations.append(lambda: gui.SetWindowPos(
+                        hwnd, 0, left, top, max(1, right-left), max(1, bottom-top),
+                        con.SWP_NOZORDER | con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW
+                    ))
+                for operation in operations:
+                    try:
+                        operation()
+                    except Exception:
+                        pass
         except Exception:
             pass
         self.hwnd = None
@@ -216,36 +250,49 @@ class EmbeddedApplicationHost:
     def close(self, terminate=True):
         self.detach()
         process = self.process
+        if not process:
+            return
+        descendants = self.process_ids() - {int(process.pid)} if terminate else set()
         self.process = None
-        if not process or not terminate or process.poll() is not None:
+        if not terminate:
             return
 
-        # En Windows, taskkill /T cierra también los procesos secundarios
-        # iniciados por la aplicación alojada, evitando dejar procesos huérfanos.
+        root_alive = process.poll() is None
         if os.name == "nt":
-            try:
-                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                subprocess.run(
-                    ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    timeout=5.0,
-                    check=False,
-                    creationflags=flags,
-                )
-                process.wait(timeout=2.0)
-                return
-            except Exception:
-                pass
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            targets = [int(process.pid)] if root_alive else sorted(descendants)
+            for pid in targets:
+                try:
+                    subprocess.run(
+                        ["taskkill", "/PID", str(pid), "/T", "/F"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=5.0,
+                        check=False,
+                        creationflags=flags,
+                    )
+                except Exception:
+                    pass
+            if root_alive:
+                try:
+                    process.wait(timeout=2.0)
+                except Exception:
+                    try:
+                        process.kill()
+                        process.wait(timeout=2.0)
+                    except Exception:
+                        pass
+            return
 
-        try:
-            process.terminate()
-            process.wait(timeout=2.0)
-        except subprocess.TimeoutExpired:
+        if root_alive:
             try:
-                process.kill()
+                process.terminate()
                 process.wait(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                try:
+                    process.kill()
+                    process.wait(timeout=2.0)
+                except Exception:
+                    pass
             except Exception:
                 pass
-        except Exception:
-            pass
