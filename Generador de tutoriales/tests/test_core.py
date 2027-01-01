@@ -67,6 +67,31 @@ class ProjectCoreTests(unittest.TestCase):
         errors, _ = validate_project(project)
         self.assertTrue(any("destino inexistente" in error for error in errors))
 
+    def test_warns_when_manual_step_has_recorded_event_condition(self):
+        project = new_project("Avance manual")
+        step = project["steps"][0]
+        step["condition"] = {"type": "recorded_event", "event_id": "click-1", "timeout_seconds": 0}
+        step["advance"] = "manual"
+        _, warnings = validate_project(project)
+        self.assertTrue(any("avance está configurado como manual" in warning for warning in warnings))
+
+    def test_warns_when_automatic_step_has_no_trigger(self):
+        project = new_project("Avance automático")
+        step = project["steps"][0]
+        step["advance"] = "al detectar acción"
+        step["condition"] = {"type": "manual", "event_id": "", "timeout_seconds": 0}
+        step["branches"] = []
+        _, warnings = validate_project(project)
+        self.assertTrue(any("no tiene ningún evento ni tiempo límite" in warning for warning in warnings))
+
+    def test_accepts_automatic_step_with_timeout(self):
+        project = new_project("Temporizador")
+        step = project["steps"][0]
+        step["advance"] = "al detectar acción"
+        step["condition"] = {"type": "manual", "event_id": "", "timeout_seconds": 5}
+        _, warnings = validate_project(project)
+        self.assertFalse(any("no tiene ningún evento ni tiempo límite" in warning for warning in warnings))
+
 
 class EventMatchingTests(unittest.TestCase):
     def test_prefers_automation_id_even_if_control_moves(self):
