@@ -180,18 +180,30 @@ class GuideWindow:
             if not rect and event.get("x") is not None: rect=(event["x"]-18,event["y"]-18,event["x"]+18,event["y"]+18)
         self.overlay.show(rect,bool(style.get("dim_background")),style.get("highlight","rectangle"),(x+width//2,y+height//2) if style.get("arrow") and rect else None)
         self.window.lift()
-        if cond.get("type")=="recorded_event" and event and event.get("type")=="click":
-            target=rect
+        branch_event_ids=[]
+        for branch in step.get("branches",[]):
+            when=str(branch.get("when","")).strip()
+            candidate=str(branch.get("event_id") or (when[6:] if when.startswith("event:") else ""))
+            if candidate:branch_event_ids.append(candidate)
+        trigger_events=[e for e in step.get("events",[]) if e.get("type")=="click" and
+                        ((cond.get("type")=="recorded_event" and e.get("id")==eid) or e.get("id") in branch_event_ids)]
+        if trigger_events:
             try:
                 from pynput import mouse
-                expected_pid=(event.get("window") or {}).get("process_id")
-                def click(x,y,button,pressed):
-                    if not pressed or not target or not (target[0]-8<=x<=target[2]+8 and target[1]-8<=y<=target[3]+8):
-                        return
+                def click(px,py,button,pressed):
+                    if not pressed:return
                     current=foreground_snapshot()
-                    if expected_pid and current.get("process_id") and current.get("process_id")!=expected_pid:
-                        return
-                    self.master.after(0,lambda:self.advance("event",eid))
+                    for candidate in trigger_events:
+                        target=(candidate.get("element") or {}).get("rect")
+                        if not target and candidate.get("x") is not None:
+                            target=(candidate["x"]-18,candidate["y"]-18,candidate["x"]+18,candidate["y"]+18)
+                        if not target or not (target[0]-8<=px<=target[2]+8 and target[1]-8<=py<=target[3]+8):
+                            continue
+                        expected_pid=(candidate.get("window") or {}).get("process_id")
+                        if expected_pid and current.get("process_id") and current.get("process_id")!=expected_pid:
+                            continue
+                        self.master.after(0,lambda selected=candidate["id"]:self.advance("event",selected))
+                        break
                 self.listener=mouse.Listener(on_click=click);self.listener.start()
             except Exception: self.listener=None
         timeout=max(0,int(cond.get("timeout_seconds",0) or 0))
