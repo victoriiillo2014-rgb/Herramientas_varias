@@ -1,0 +1,143 @@
+"""Alojamiento de una aplicación Windows dentro del área de trabajo del Generador."""
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+
+class EmbeddedApplicationHost:
+    """Lanza una aplicación y reparenta su ventana principal dentro de un HWND contenedor.
+
+    La integración depende de Windows/Win32 y de que la aplicación permita SetParent.
+    Los cuadros de diálogo y ventanas auxiliares pueden seguir siendo ventanas propias.
+    """
+
+    def __init__(self, container):
+        self.container = container
+        self.process = None
+        self.hwnd = None
+        self._old_parent = None
+        self._old_style = None
+        self._old_exstyle = None
+        self._win32gui = None
+        self._win32con = None
+
+    @staticmethod
+    def supported():
+        return os.name == "nt"
+
+    def _api(self):
+        if not self.supported():
+            raise RuntimeError("La carga integrada de aplicaciones requiere Windows.")
+        if self._win32gui is None:
+            try:
+                import win32con
+                import win32gui
+            except Exception as exc:
+                raise RuntimeError(
+                    "Faltan los componentes de integración de Windows. "
+                    "Cierra y vuelve a instalar el Generador portable."
+                ) from exc
+            self._win32gui, self._win32con = win32gui, win32con
+        return self._win32gui, self._win32con
+
+    def launch(self, executable):
+        path = Path(executable).expanduser().resolve()
+        if not path.is_file() or path.suffix.lower() != ".exe":
+            raise FileNotFoundError("Selecciona un archivo .exe válido.")
+        if self.process and self.process.poll() is None:
+            raise RuntimeError("Ya hay una aplicación abierta en el espacio de trabajo.")
+        self.process = subprocess.Popen([str(path)], cwd=str(path.parent))
+        return self.process.pid
+
+    def find_main_window(self):
+        if not self.process or self.process.poll() is not None:
+            return None
+        gui, _ = self._api()
+        candidates = []
+
+        def collect(hwnd, _):
+            try:
+                if gui.IsWindowVisible(hwnd) and gui.GetWindowThreadProcessId(hwnd)[1] == self.process.pid:
+                    title = gui.GetWindowText(hwnd)
+                    rect = gui.GetWindowRect(hwnd)
+                    area = max(0, rect[2]-rect[0]) * max(0, rect[3]-rect[1])
+                    if area > 0:
+                        candidates.append((area, hwnd, title))
+            except Exception:
+                pass
+            return True
+
+        gui.EnumWindows(collect, None)
+        if not candidates:
+            return None
+        candidates.sort(reverse=True)
+        return candidates[0][1]
+
+    def attach(self, hwnd):
+        gui, con = self._api()
+        if not hwnd or not gui.IsWindow(hwnd):
+            raise RuntimeError("No se ha encontrado una ventana principal válida.")
+        self.detach()
+        self.hwnd = hwnd
+        self._old_parent = gui.GetParent(hwnd)
+        self._old_style = gui.GetWindowLong(hwnd, con.GWL_STYLE)
+        self._old_exstyle = gui.GetWindowLong(hwnd, con.GWL_EXSTYLE)
+        style = self._old_style
+        style &= ~(con.WS_POPUP | con.WS_CAPTION | con.WS_THICKFRAME |
+                   con.WS_MINIMIZEBOX | con.WS_MAXIMIZEBOX | con.WS_SYSMENU)
+        style |= con.WS_CHILD | con.WS_VISIBLE | con.WS_CLIPCHILDREN | con.WS_CLIPSIBLINGS
+        gui.SetParent(hwnd, self.container.winfo_id())
+        gui.SetWindowLong(hwnd, con.GWL_STYLE, style)
+        gui.SetWindowPos(hwnd, 0, 0, 0, max(1, self.container.winfo_width()),
+                         max(1, self.container.winfo_height()),
+                         con.SWP_NOZORDER | con.SWP_NOACTIVATE | con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW)
+        gui.ShowWindow(hwnd, con.SW_SHOW)
+        self.container.bind("<Configure>", self._on_resize, add="+")
+        return True
+
+    def _on_resize(self, _event=None):
+        self.resize()
+
+    def resize(self):
+        if not self.hwnd:
+            return
+        try:
+            gui, con = self._api()
+            if gui.IsWindow(self.hwnd):
+                gui.SetWindowPos(self.hwnd, 0, 0, 0,
+                                 max(1, self.container.winfo_width()),
+                                 max(1, self.container.winfo_height()),
+                                 con.SWP_NOZORDER | con.SWP_NOACTIVATE)
+        except Exception:
+            pass
+
+    def detach(self):
+        if not self.hwnd:
+            return
+        try:
+            gui, con = self._api()
+            if gui.IsWindow(self.hwnd):
+                gui.SetParent(self.hwnd, self._old_parent or 0)
+                if self._old_style is not None:
+                    gui.SetWindowLong(self.hwnd, con.GWL_STYLE, self._old_style)
+                if self._old_exstyle is not None:
+                    gui.SetWindowLong(self.hwnd, con.GWL_EXSTYLE, self._old_exstyle)
+                gui.SetWindowPos(self.hwnd, 0, 80, 80, 1000, 700,
+                                 con.SWP_NOZORDER | con.SWP_FRAMECHANGED | con.SWP_SHOWWINDOW)
+        except Exception:
+            pass
+        self.hwnd = None
+        self._old_parent = self._old_style = self._old_exstyle = None
+
+    def close(self, terminate=True):
+        self.detach()
+        process = self.process
+        self.process = None
+        if not process or process.poll() is not None:
+            return
+        try:
+            process.terminate() if terminate else None
+        except Exception:
+            pass
