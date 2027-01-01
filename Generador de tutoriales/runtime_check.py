@@ -34,7 +34,7 @@ def run_runtime_check() -> int:
     if os.name == "nt":
         for module in (
             "win32api", "win32con", "win32gui", "win32process",
-            "pythoncom", "pywintypes", "pywinauto", "pywinauto.controls.uiawrapper",
+            "pythoncom", "pywintypes", "pywinauto", "psutil", "pywinauto.controls.uiawrapper",
             "comtypes", "comtypes.client", "PySide6.QtGui", "PySide6.QtWidgets",
             "pynput.mouse", "pynput.keyboard",
         ):
