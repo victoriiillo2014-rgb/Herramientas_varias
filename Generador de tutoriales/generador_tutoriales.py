@@ -614,10 +614,10 @@ class TutorialGenerator:
         if not (self.recorder and self.project and self.selected_step is not None):return
         # En el espacio integrado, ignora los clics sobre los paneles del propio Generador.
         if self.embedded_host and self.embedded_host.process:
-            expected_pid=self.embedded_host.process.pid
+            accepted_pids=self.embedded_host.process_ids()
             window_pid=(e.get("window") or {}).get("process_id")
             element_pid=(e.get("element") or {}).get("process_id")
-            if expected_pid not in (window_pid,element_pid):return
+            if window_pid not in accepted_pids and element_pid not in accepted_pids:return
         self.project["steps"][self.selected_step].setdefault("events",[]).append(e);self.refresh_events()
     def toggle_recording(self):
         if not self.recorder:return
