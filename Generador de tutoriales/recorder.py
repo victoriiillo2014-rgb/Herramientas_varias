@@ -43,6 +43,50 @@ def inspect_element_at(x, y):
         return {}
 
 
+def event_matches_click(candidate, x, y, current_window=None, current_element=None, tolerance=8):
+    """Comprueba un clic con identidad de proceso y selectores UIA; usa geometría como fallback."""
+    current_window = current_window or {}
+    recorded_window = candidate.get("window") or {}
+    expected_pid = recorded_window.get("process_id") or (candidate.get("element") or {}).get("process_id")
+    actual_pid = current_window.get("process_id")
+    if expected_pid and actual_pid and int(expected_pid) != int(actual_pid):
+        return False
+
+    expected = candidate.get("element") or {}
+    actual = current_element or {}
+    selectors = ("automation_id", "name", "control_type", "class_name")
+    expected_selectors = {key: str(expected.get(key) or "").strip() for key in selectors}
+    expected_selectors = {key: value for key, value in expected_selectors.items() if value}
+    actual_selectors = {key: str(actual.get(key) or "").strip() for key in selectors}
+
+    # Automation ID es el identificador más estable. Si existe, debe coincidir.
+    if expected_selectors.get("automation_id"):
+        if actual_selectors.get("automation_id") == expected_selectors["automation_id"]:
+            return True
+    # Si hay nombre/tipo/clase, exigimos coincidencia de los datos disponibles
+    # para evitar aceptar otro control cercano con un rectángulo parecido.
+    secondary = [key for key in ("name", "control_type", "class_name") if expected_selectors.get(key)]
+    if secondary and all(actual_selectors.get(key) == expected_selectors[key] for key in secondary):
+        return True
+
+    # Fallback geométrico: rectángulo UIA grabado o punto relativo a la ventana.
+    rect = expected.get("rect")
+    if rect and len(rect) == 4:
+        left, top, right, bottom = map(int, rect)
+        return left-tolerance <= int(x) <= right+tolerance and top-tolerance <= int(y) <= bottom+tolerance
+    relative = candidate.get("relative_to_window")
+    window_rect = recorded_window.get("rect")
+    current_rect = current_window.get("rect")
+    if relative and window_rect and current_rect and len(current_rect) == 4:
+        left, top, right, bottom = map(int, current_rect)
+        px = left + float(relative.get("x", 0)) * (right-left)
+        py = top + float(relative.get("y", 0)) * (bottom-top)
+        return abs(int(x)-px) <= max(18, tolerance) and abs(int(y)-py) <= max(18, tolerance)
+    if candidate.get("x") is not None and candidate.get("y") is not None:
+        return abs(int(x)-int(candidate["x"])) <= 18+tolerance and abs(int(y)-int(candidate["y"])) <= 18+tolerance
+    return False
+
+
 class InputRecorder:
     """Graba clics y, opcionalmente, nombres de teclas especiales; nunca texto tecleado."""
     def __init__(self, callback, record_keys=False):
