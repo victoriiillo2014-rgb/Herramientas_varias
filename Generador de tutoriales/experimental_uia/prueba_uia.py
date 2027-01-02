@@ -3,7 +3,6 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from pathlib import Path
-import time
 
 
 class UiaRecorderTest:
@@ -65,9 +64,7 @@ class UiaRecorderTest:
             self.root.update_idletasks()
             self.recorder = Recorder()
             self.recorder.output_folder = str(self.output_dir)
-            self.recorder.daemon = True
-            self.recorder.start()
-            time.sleep(0.8)
+            # Recorder() ya inicia su propio hilo en __init__; no llamar a start() otra vez.
             self.recorder.start_recording()
             self.recording = True
             self.start_button.configure(state="disabled")
