@@ -1,0 +1,489 @@
+{
+  "format": "stepforge-guide",
+  "version": 1,
+  "generatedAt": "2027-01-02T09:21:39.275Z",
+  "guide": {
+    "title": "Captura sin título",
+    "descriptionHtml": "",
+    "createdAt": "2027-01-02T09:18:09Z",
+    "updatedAt": "2027-01-02T09:19:20Z",
+    "summary": "11 pasos · creado el 2027-01-02"
+  },
+  "toc": [
+    {
+      "number": "1",
+      "title": "Hacer clic en Elegir en Cambiador",
+      "depth": 0,
+      "anchor": "step-1"
+    },
+    {
+      "number": "2",
+      "title": "Hacer clic en «Elegir imagen» en Cambiador",
+      "depth": 0,
+      "anchor": "step-2"
+    },
+    {
+      "number": "3",
+      "title": "Seleccionar Image_5e4af7d7 en Cambiador",
+      "depth": 0,
+      "anchor": "step-3"
+    },
+    {
+      "number": "4",
+      "title": "Hacer clic en Abrir en Cambiador",
+      "depth": 0,
+      "anchor": "step-4"
+    },
+    {
+      "number": "5",
+      "title": "Hacer clic en «Seleccionar zona de 1. PERSONA» en Cambiador",
+      "depth": 0,
+      "anchor": "step-5"
+    },
+    {
+      "number": "6",
+      "title": "Hacer clic en SELECCION en Cambiador",
+      "depth": 0,
+      "anchor": "step-6"
+    },
+    {
+      "number": "7",
+      "title": "Hacer clic en Elegir en Cambiador",
+      "depth": 0,
+      "anchor": "step-7"
+    },
+    {
+      "number": "8",
+      "title": "Hacer clic en Sí en Cambiador",
+      "depth": 0,
+      "anchor": "step-8"
+    },
+    {
+      "number": "9",
+      "title": "Hacer clic en «Elegir imagen del Catalogador» en Cambiador",
+      "depth": 0,
+      "anchor": "step-9"
+    },
+    {
+      "number": "10",
+      "title": "Seleccionar Gemini_Generated_Image_d7ec81d5f2a7ff95 en Cambiador",
+      "depth": 0,
+      "anchor": "step-10"
+    },
+    {
+      "number": "11",
+      "title": "Hacer clic en Abrir en Cambiador",
+      "depth": 0,
+      "anchor": "step-11"
+    }
+  ],
+  "steps": [
+    {
+      "number": "1",
+      "kind": "image",
+      "status": "todo",
+      "title": "Hacer clic en Elegir en Cambiador",
+      "skipped": false,
+      "descriptionHtml": "",
+      "descriptionText": "",
+      "image": {
+        "relPath": "steps-captura-sin-titulo/001-hacer-clic-en-elegir-en-cambiador.png",
+        "width": 1366,
+        "height": 768
+      },
+      "annotations": [
+        {
+          "id": "ann-50972c52-2681-4cd8-a8ae-08ae1db13e10",
+          "type": "oval",
+          "x": 0.09084553440702782,
+          "y": 0.41809244791666667,
+          "w": 0.035,
+          "h": 0.06225260416666667,
+          "text": "",
+          "style": {
+            "stroke": "#E5484D",
+            "fill": "transparent",
+            "textColor": "#FFFFFF",
+            "strokeWidth": 4,
+            "fontSize": 0.022
+          }
+        }
+      ],
+      "textBlocks": [],
+      "codeBlocks": [],
+      "tableBlocks": [],
+      "blocks": [],
+      "links": []
+    },
+    {
+      "number": "2",
+      "kind": "image",
+      "status": "todo",
+      "title": "Hacer clic en «Elegir imagen» en Cambiador",
+      "skipped": false,
+      "descriptionHtml": "",
+      "descriptionText": "",
+      "image": {
+        "relPath": "steps-captura-sin-titulo/002-hacer-clic-en-elegir-imagen-en-cambiador.png",
+        "width": 1366,
+        "height": 768
+      },
+      "annotations": [
+        {
+          "id": "ann-946bfcf3-885b-43ae-a2af-a31fe2e60edd",
+          "type": "oval",
+          "x": 0.9641983894582724,
+          "y": 0.22668619791666667,
+          "w": 0.035,
+          "h": 0.06225260416666667,
+          "text": "",
+          "style": {
+            "stroke": "#E5484D",
+            "fill": "transparent",
+            "textColor": "#FFFFFF",
+            "strokeWidth": 4,
+            "fontSize": 0.022
+          }
+        }
+      ],
+      "textBlocks": [],
+      "codeBlocks": [],
+      "tableBlocks": [],
+      "blocks": [],
+      "links": []
+    },
+    {
+      "number": "3",
+      "kind": "image",
+      "status": "todo",
+      "title": "Seleccionar Image_5e4af7d7 en Cambiador",
+      "skipped": false,
+      "descriptionHtml": "",
+      "descriptionText": "",
+      "image": {
+        "relPath": "steps-captura-sin-titulo/003-seleccionar-image_5e4af7d7-en-cambiador.png",
+        "width": 1366,
+        "height": 768
+      },
+      "annotations": [
+        {
+          "id": "ann-6c1aa2fb-2ab1-4e13-b359-beb36a0fd473",
+          "type": "oval",
+          "x": 0.21822474377745243,
+          "y": 0.43241536458333335,
+          "w": 0.035,
+          "h": 0.06225260416666667,
+          "text": "",
+          "style": {
+            "stroke": "#E5484D",
+            "fill": "transparent",
+            "textColor": "#FFFFFF",
+            "strokeWidth": 4,
+            "fontSize": 0.022
+          }
+        }
+      ],
+      "textBlocks": [],
+      "codeBlocks": [],
+      "tableBlocks": [],
+      "blocks": [],
+      "links": []
+    },
+    {
+      "number": "4",
+      "kind": "image",
+      "status": "todo",
+      "title": "Hacer clic en Abrir en Cambiador",
+      "skipped": false,
+      "descriptionHtml": "",
+      "descriptionText": "",
+      "image": {
+        "relPath": "steps-captura-sin-titulo/004-hacer-clic-en-abrir-en-cambiador.png",
+        "width": 1366,
+        "height": 768
+      },
+      "annotations": [
+        {
+          "id": "ann-085fbfa2-586f-4183-b58a-4e19ed8ebd49",
+          "type": "oval",
+          "x": 0.8704941434846267,
+          "y": 0.8230403645833333,
+          "w": 0.035,
+          "h": 0.06225260416666667,
+          "text": "",
+          "style": {
+            "stroke": "#E5484D",
+            "fill": "transparent",
+            "textColor": "#FFFFFF",
+            "strokeWidth": 4,
+            "fontSize": 0.022
+          }
+        }
+      ],
+      "textBlocks": [],
+      "codeBlocks": [],
+      "tableBlocks": [],
+      "blocks": [],
+      "links": []
+    },
+    {
+      "number": "5",
+      "kind": "image",
+      "status": "todo",
+      "title": "Hacer clic en «Seleccionar zona de 1. PERSONA» en Cambiador",
+      "skipped": false,
+      "descriptionHtml": "",
+      "descriptionText": "",
+      "image": {
+        "relPath": "steps-captura-sin-titulo/005-hacer-clic-en-seleccionar-zona-de-1.-persona-en-cambiador.png",
+        "width": 1366,
+        "height": 768
+      },
+      "annotations": [
+        {
+          "id": "ann-4a95847d-7416-4a88-8033-195ad5840eef",
+          "type": "oval",
+          "x": 0.028620058565153733,
+          "y": 0.11600911458333332,
+          "w": 0.035,
+          "h": 0.06225260416666667,
+          "text": "",
+          "style": {
+            "stroke": "#E5484D",
+            "fill": "transparent",
+            "textColor": "#FFFFFF",
+            "strokeWidth": 4,
+            "fontSize": 0.022
+          }
+        }
+      ],
+      "textBlocks": [],
+      "codeBlocks": [],
+      "tableBlocks": [],
+      "blocks": [],
+      "links": []
+    },
+    {
+      "number": "6",
+      "kind": "image",
+      "status": "todo",
+      "title": "Hacer clic en SELECCION en Cambiador",
+      "skipped": false,
+      "descriptionHtml": "",
+      "descriptionText": "",
+      "image": {
+        "relPath": "steps-captura-sin-titulo/006-hacer-clic-en-seleccion-en-cambiador.png",
+        "width": 1366,
+        "height": 768
+      },
+      "annotations": [
+        {
+          "id": "ann-ffe1e84b-0102-4b52-bb59-926b3b8eca08",
+          "type": "oval",
+          "x": 0.6420900439238654,
+          "y": 0.10038411458333332,
+          "w": 0.035,
+          "h": 0.06225260416666667,
+          "text": "",
+          "style": {
+            "stroke": "#E5484D",
+            "fill": "transparent",
+            "textColor": "#FFFFFF",
+            "strokeWidth": 4,
+            "fontSize": 0.022
+          }
+        }
+      ],
+      "textBlocks": [],
+      "codeBlocks": [],
+      "tableBlocks": [],
+      "blocks": [],
+      "links": []
+    },
+    {
+      "number": "7",
+      "kind": "image",
+      "status": "todo",
+      "title": "Hacer clic en Elegir en Cambiador",
+      "skipped": false,
+      "descriptionHtml": "",
+      "descriptionText": "",
+      "image": {
+        "relPath": "steps-captura-sin-titulo/007-hacer-clic-en-elegir-en-cambiador.png",
+        "width": 1366,
+        "height": 768
+      },
+      "annotations": [
+        {
+          "id": "ann-f29cd25a-b438-4694-93a3-d6d1d2f5fa7c",
+          "type": "oval",
+          "x": 0.3346229868228404,
+          "y": 0.39205078125,
+          "w": 0.035,
+          "h": 0.06225260416666667,
+          "text": "",
+          "style": {
+            "stroke": "#E5484D",
+            "fill": "transparent",
+            "textColor": "#FFFFFF",
+            "strokeWidth": 4,
+            "fontSize": 0.022
+          }
+        }
+      ],
+      "textBlocks": [],
+      "codeBlocks": [],
+      "tableBlocks": [],
+      "blocks": [],
+      "links": []
+    },
+    {
+      "number": "8",
+      "kind": "image",
+      "status": "todo",
+      "title": "Hacer clic en Sí en Cambiador",
+      "skipped": false,
+      "descriptionHtml": "",
+      "descriptionText": "",
+      "image": {
+        "relPath": "steps-captura-sin-titulo/008-hacer-clic-en-si-en-cambiador.png",
+        "width": 1366,
+        "height": 768
+      },
+      "annotations": [
+        {
+          "id": "ann-36966b42-ce1a-4c2a-adc9-41b185c97628",
+          "type": "oval",
+          "x": 0.5352086383601757,
+          "y": 0.54830078125,
+          "w": 0.035,
+          "h": 0.06225260416666667,
+          "text": "",
+          "style": {
+            "stroke": "#E5484D",
+            "fill": "transparent",
+            "textColor": "#FFFFFF",
+            "strokeWidth": 4,
+            "fontSize": 0.022
+          }
+        }
+      ],
+      "textBlocks": [],
+      "codeBlocks": [],
+      "tableBlocks": [],
+      "blocks": [],
+      "links": []
+    },
+    {
+      "number": "9",
+      "kind": "image",
+      "status": "todo",
+      "title": "Hacer clic en «Elegir imagen del Catalogador» en Cambiador",
+      "skipped": false,
+      "descriptionHtml": "",
+      "descriptionText": "",
+      "image": {
+        "relPath": "steps-captura-sin-titulo/009-hacer-clic-en-elegir-imagen-del-catalogador-en-cambiador.png",
+        "width": 1366,
+        "height": 768
+      },
+      "annotations": [
+        {
+          "id": "ann-2b5fa193-e2fb-4d02-9ff6-b5fc848ed4ff",
+          "type": "oval",
+          "x": 0.9663945827232797,
+          "y": 0.17199869791666667,
+          "w": 0.035,
+          "h": 0.06225260416666667,
+          "text": "",
+          "style": {
+            "stroke": "#E5484D",
+            "fill": "transparent",
+            "textColor": "#FFFFFF",
+            "strokeWidth": 4,
+            "fontSize": 0.022
+          }
+        }
+      ],
+      "textBlocks": [],
+      "codeBlocks": [],
+      "tableBlocks": [],
+      "blocks": [],
+      "links": []
+    },
+    {
+      "number": "10",
+      "kind": "image",
+      "status": "todo",
+      "title": "Seleccionar Gemini_Generated_Image_d7ec81d5f2a7ff95 en Cambiador",
+      "skipped": false,
+      "descriptionHtml": "",
+      "descriptionText": "",
+      "image": {
+        "relPath": "steps-captura-sin-titulo/010-seleccionar-gemini_generated_image_d7ec81d5f2a7ff95-en-cambiador.png",
+        "width": 1366,
+        "height": 768
+      },
+      "annotations": [
+        {
+          "id": "ann-54654ae1-cfd8-4b76-baad-6bbe5d98d389",
+          "type": "oval",
+          "x": 0.8543887262079063,
+          "y": 0.5222591145833333,
+          "w": 0.035,
+          "h": 0.06225260416666667,
+          "text": "",
+          "style": {
+            "stroke": "#E5484D",
+            "fill": "transparent",
+            "textColor": "#FFFFFF",
+            "strokeWidth": 4,
+            "fontSize": 0.022
+          }
+        }
+      ],
+      "textBlocks": [],
+      "codeBlocks": [],
+      "tableBlocks": [],
+      "blocks": [],
+      "links": []
+    },
+    {
+      "number": "11",
+      "kind": "image",
+      "status": "todo",
+      "title": "Hacer clic en Abrir en Cambiador",
+      "skipped": false,
+      "descriptionHtml": "",
+      "descriptionText": "",
+      "image": {
+        "relPath": "steps-captura-sin-titulo/011-hacer-clic-en-abrir-en-cambiador.png",
+        "width": 1366,
+        "height": 768
+      },
+      "annotations": [
+        {
+          "id": "ann-33db7aea-3f1c-4380-acd2-5052cffb7a90",
+          "type": "oval",
+          "x": 0.8412115666178624,
+          "y": 0.81392578125,
+          "w": 0.035,
+          "h": 0.06225260416666667,
+          "text": "",
+          "style": {
+            "stroke": "#E5484D",
+            "fill": "transparent",
+            "textColor": "#FFFFFF",
+            "strokeWidth": 4,
+            "fontSize": 0.022
+          }
+        }
+      ],
+      "textBlocks": [],
+      "codeBlocks": [],
+      "tableBlocks": [],
+      "blocks": [],
+      "links": []
+    }
+  ]
+}
